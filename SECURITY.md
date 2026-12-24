@@ -1,0 +1,58 @@
+# Security Policy
+
+## Scope
+
+This project is a self-hosted, zero-trust-oriented AI agent stack. Security reports are welcome for issues involving:
+
+- container escape or privilege-escalation paths caused by project configuration
+- unintended host port exposure or network-boundary violations
+- server-side request forgery (SSRF), DNS-rebinding, or egress-policy bypasses
+- default-deny tool-policy or execution-budget bypasses
+- dependency, image, or supply-chain integrity problems
+- accidental exposure or logging of secrets, credentials, or sensitive prompts
+
+Docker network segmentation is only one layer of the security model. Reports that identify realistic cross-network or cross-service attack paths are particularly valuable.
+
+## Reporting a vulnerability
+
+Do not open a public issue or pull request for an unpatched vulnerability. Do not include real secrets, personal data, private prompts, or production infrastructure details in a report.
+
+If this repository is hosted on GitHub, use GitHub's private vulnerability reporting workflow. Otherwise, contact the repository maintainer through the private channel used to distribute this repository.
+
+Include, where possible:
+
+1. affected commit, image tag, or file path
+2. security impact and attack prerequisites
+3. minimal reproduction steps
+4. relevant logs with secrets redacted
+5. proposed mitigation, if known
+
+## Supported versions
+
+The project is currently in Phase 0 and has no numbered release line. Only the current repository state is considered supported. Security fixes are not guaranteed to be backported.
+
+## Security expectations
+
+Contributors and operators should preserve these defaults unless a documented design review explicitly changes them:
+
+- no `:latest` or otherwise floating image tags
+- pinned and hash-locked dependencies
+- required environment interpolation with no silent Compose fallback values
+- non-root containers
+- `cap_drop: [ALL]`
+- `no-new-privileges:true`
+- read-only root filesystems where practical
+- explicit CPU, memory, and PID limits
+- no Docker socket mounts in agent services
+- no direct host publication of the harness
+- default-deny tool authorization
+- deterministic per-run execution budgets
+- RFC1918, loopback, link-local, metadata-address, and non-canonical IP egress denial
+
+## Known architectural limitations
+
+- Docker networks segment membership but do not alone provide complete zero-trust enforcement.
+- The harness is intentionally multi-homed and therefore is the controlled pivot between trust zones.
+- Because the harness is attached to `web_egress`, it technically has outbound network capability even though Phase 0 performs no external adapter calls.
+- Phase 0 validates URL syntax and IP literals but does not perform live DNS resolution or connection pinning. Live adapters must validate every resolved address and connect only to a validated address.
+- External Docker networks are host-global; sufficiently privileged Docker users and projects can attach additional containers to them.

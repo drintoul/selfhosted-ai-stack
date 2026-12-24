@@ -1,0 +1,8 @@
+*
+!Dockerfile
+!requirements.txt
+!requirements-dev.txt
+!src/
+!src/**
+!tests/
+!tests/**

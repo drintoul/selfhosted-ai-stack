@@ -1,0 +1,20 @@
+# Local environment files may contain secrets.
+.env
+**/.env
+!.env.example
+!**/.env.example
+
+# Python artifacts.
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Build and runtime artifacts.
+dist/
+build/
+*.egg-info/
+results/
+reports/
+data/

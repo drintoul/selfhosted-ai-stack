@@ -1,0 +1,85 @@
+services:
+  harness:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?Set PYTHON_IMAGE in .env}
+    image: ${HARNESS_IMAGE:?Set HARNESS_IMAGE in .env}
+    container_name: ${HARNESS_CONTAINER_NAME:?Set HARNESS_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cpus: ${HARNESS_CPUS:?Set HARNESS_CPUS in .env}
+    mem_limit: ${HARNESS_MEMORY:?Set HARNESS_MEMORY in .env}
+    pids_limit: ${HARNESS_PIDS_LIMIT:?Set HARNESS_PIDS_LIMIT in .env}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=${HARNESS_TMP_SIZE:?Set HARNESS_TMP_SIZE in .env},mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      HARNESS_HOST: ${HARNESS_HOST:?Set HARNESS_HOST in .env}
+      HARNESS_CONTAINER_PORT: ${HARNESS_CONTAINER_PORT:?Set HARNESS_CONTAINER_PORT in .env}
+      HARNESS_LOG_LEVEL: ${HARNESS_LOG_LEVEL:?Set HARNESS_LOG_LEVEL in .env}
+      HARNESS_CORRELATION_ID_HEADER: ${HARNESS_CORRELATION_ID_HEADER:?Set HARNESS_CORRELATION_ID_HEADER in .env}
+      POLICY_MAX_STEPS: ${POLICY_MAX_STEPS:?Set POLICY_MAX_STEPS in .env}
+      POLICY_WALL_CLOCK_TIMEOUT_MS: ${POLICY_WALL_CLOCK_TIMEOUT_MS:?Set POLICY_WALL_CLOCK_TIMEOUT_MS in .env}
+      POLICY_CRAWL_CAP: ${POLICY_CRAWL_CAP:?Set POLICY_CRAWL_CAP in .env}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ['HARNESS_CONTAINER_PORT']+'/healthz', timeout=2).close()"
+      interval: ${HARNESS_HEALTHCHECK_INTERVAL:?Set HARNESS_HEALTHCHECK_INTERVAL in .env}
+      timeout: ${HARNESS_HEALTHCHECK_TIMEOUT:?Set HARNESS_HEALTHCHECK_TIMEOUT in .env}
+      retries: ${HARNESS_HEALTHCHECK_RETRIES:?Set HARNESS_HEALTHCHECK_RETRIES in .env}
+      start_period: ${HARNESS_HEALTHCHECK_START_PERIOD:?Set HARNESS_HEALTHCHECK_START_PERIOD in .env}
+    networks:
+      ingress:
+        aliases:
+          - ${HARNESS_NETWORK_ALIAS:?Set HARNESS_NETWORK_ALIAS in .env}
+      inference: {}
+      web_egress: {}
+      state: {}
+
+  harness-test:
+    profiles:
+      - test
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?Set PYTHON_IMAGE in .env}
+    image: ${HARNESS_TEST_IMAGE:?Set HARNESS_TEST_IMAGE in .env}
+    container_name: ${HARNESS_TEST_CONTAINER_NAME:?Set HARNESS_TEST_CONTAINER_NAME in .env}
+    init: true
+    read_only: true
+    network_mode: none
+    cpus: ${HARNESS_CPUS:?Set HARNESS_CPUS in .env}
+    mem_limit: ${HARNESS_MEMORY:?Set HARNESS_MEMORY in .env}
+    pids_limit: ${HARNESS_PIDS_LIMIT:?Set HARNESS_PIDS_LIMIT in .env}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=${HARNESS_TMP_SIZE:?Set HARNESS_TMP_SIZE in .env},mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  ingress:
+    external: true
+    name: ${NETWORK_INGRESS:?Set NETWORK_INGRESS in .env}
+  inference:
+    external: true
+    name: ${NETWORK_INFERENCE:?Set NETWORK_INFERENCE in .env}
+  web_egress:
+    external: true
+    name: ${NETWORK_WEB_EGRESS:?Set NETWORK_WEB_EGRESS in .env}
+  state:
+    external: true
+    name: ${NETWORK_STATE:?Set NETWORK_STATE in .env}
