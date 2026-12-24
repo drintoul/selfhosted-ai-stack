@@ -14,69 +14,29 @@ services/harness/      Independently built and upgraded agent harness
 The harness is the controlled, multi-homed pivot between isolated Docker network trust zones. It publishes no host port in Phase 0.
 
 ```mermaid
-flowchart TB
-    operator["Operator / future browser client"]
+flowchart LR
+    client([Operator / future client])
+    internet([Internet])
 
-    subgraph host["Docker host"]
-        subgraph ingressZone["Ingress trust zone"]
-            ingressNet["ingress network<br/>internal bridge"]
-            ui["Future UI/Gateway<br/>not implemented"]
-        end
-
-        subgraph computeZone["Agent compute"]
-            harness["agent-harness<br/>FastAPI + LangGraph + policy<br/>no host-published port"]
-        end
-
-        subgraph inferenceZone["Inference trust zone"]
-            inferenceNet["inference network<br/>internal bridge"]
-            ollama["Future Ollama<br/>not implemented"]
-        end
-
-        subgraph webZone["Web tool trust zone"]
-            webNet["web_egress network<br/>egress-capable bridge"]
-            searxng["Future SearXNG"]
-            firecrawl["Future Firecrawl"]
-            playwright["Future Playwright"]
-        end
-
-        subgraph stateZone["State trust zone"]
-            stateNet["state network<br/>internal bridge"]
-            postgres["Future Postgres"]
-            redis["Future Redis"]
-        end
+    subgraph docker["Docker host"]
+        ui["Future UI / Gateway"]
+        harness["agent-harness<br/>FastAPI · LangGraph · policy"]
+        ollama["Future Ollama"]
+        tools["Future web tools<br/>SearXNG · Firecrawl · Playwright"]
+        state["Future state<br/>Postgres · Redis"]
     end
 
-    internet["Internet"]
+    client -. future exposure .-> ui
+    ui -->|ingress · internal| harness
+    harness -->|inference · internal| ollama
+    harness -->|web_egress · egress-capable| tools
+    harness -->|state · internal| state
+    tools --> internet
 
-    operator -.->|future exposure decision| ui
-    ui --- ingressNet
-    ingressNet --- harness
-
-    harness --- inferenceNet
-    inferenceNet --- ollama
-
-    harness --- webNet
-    webNet --- searxng
-    webNet --- firecrawl
-    webNet --- playwright
-
-    harness --- stateNet
-    stateNet --- postgres
-    stateNet --- redis
-
-    searxng --> internet
-    firecrawl --> internet
-    playwright --> internet
-
-    classDef internal fill:#e8f3ff,stroke:#2563eb,color:#111827;
-    classDef egress fill:#fff7ed,stroke:#ea580c,color:#111827;
-    classDef active fill:#ecfdf5,stroke:#059669,color:#111827;
-    classDef future fill:#f3f4f6,stroke:#6b7280,color:#111827,stroke-dasharray:5 5;
-
-    class ingressNet,inferenceNet,stateNet internal;
-    class webNet egress;
+    classDef active fill:#dcfce7,stroke:#059669,color:#111827;
+    classDef planned fill:#f3f4f6,stroke:#6b7280,color:#111827,stroke-dasharray:5 5;
     class harness active;
-    class ui,ollama,searxng,firecrawl,playwright,postgres,redis future;
+    class ui,ollama,tools,state planned;
 ```
 
 ### Network matrix
@@ -137,9 +97,3 @@ Requests may supply a strict `X-Correlation-ID`; malformed or missing values are
 Docker networks provide segmentation by membership, not complete zero-trust enforcement. Any member of a network can reach other members of that network, and the harness is intentionally multi-homed. Because the harness joins `web_egress` so it can reach future tool services, it technically has outbound network capability even though Phase 0 makes no external adapter calls. Later phases should add authenticated service-to-service access, route allowlists, egress filtering, and a controlled outbound proxy.
 
 The deterministic SSRF module currently validates URL syntax and IP literals without resolving DNS. A live adapter must resolve every hostname, validate every resulting A/AAAA record, and connect only to a validated address to reduce DNS-rebinding risk.
-
-## Project documents
-
-- [Security policy](SECURITY.md)
-- [Contributing guidelines](CONTRIBUTING.md)
-- [MIT license](LICENSE)
