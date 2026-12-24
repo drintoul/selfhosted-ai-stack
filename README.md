@@ -14,26 +14,24 @@ services/harness/      Independently built and upgraded agent harness
 The harness is the controlled, multi-homed pivot between isolated Docker network trust zones. It publishes no host port in Phase 0.
 
 ```mermaid
-flowchart LR
-    client([Operator / future client])
+%%{init: {"themeVariables": {"fontSize": "16px"}}}%%
+flowchart TB
+    client([Operator / client])
+    ui["Future UI / Gateway"]
+    harness["agent-harness<br/>FastAPI · LangGraph · policy"]
+    ollama["Future Ollama"]
+    tools["Future web tools"]
+    state["Future state services"]
     internet([Internet])
 
-    subgraph docker["Docker host"]
-        ui["Future UI / Gateway"]
-        harness["agent-harness<br/>FastAPI · LangGraph · policy"]
-        ollama["Future Ollama"]
-        tools["Future web tools<br/>SearXNG · Firecrawl · Playwright"]
-        state["Future state<br/>Postgres · Redis"]
-    end
-
-    client -. future exposure .-> ui
+    client -.-> ui
     ui -->|ingress · internal| harness
     harness -->|inference · internal| ollama
-    harness -->|web_egress · egress-capable| tools
+    harness -->|web_egress · egress| tools
     harness -->|state · internal| state
     tools --> internet
 
-    classDef active fill:#dcfce7,stroke:#059669,color:#111827;
+    classDef active fill:#bbf7d0,stroke:#047857,color:#111827;
     classDef planned fill:#f3f4f6,stroke:#6b7280,color:#111827,stroke-dasharray:5 5;
     class harness active;
     class ui,ollama,tools,state planned;
