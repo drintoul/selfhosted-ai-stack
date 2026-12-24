@@ -1,4 +1,5 @@
 import ipaddress
+from urllib.parse import urlsplit
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -20,6 +21,16 @@ class Settings(BaseSettings):
     policy_max_steps: int
     policy_wall_clock_timeout_ms: int
     policy_crawl_cap: int
+    inference_base_url: str
+    inference_router_model: str
+    inference_synthesizer_model: str
+    inference_embeddings_model: str
+    inference_connect_timeout_ms: int
+    inference_read_timeout_ms: int
+    inference_write_timeout_ms: int
+    inference_pool_timeout_ms: int
+    inference_max_retries: int
+    inference_retry_backoff_ms: int
 
     @field_validator("harness_host")
     @classmethod
@@ -58,6 +69,55 @@ class Settings(BaseSettings):
     def budget_values_must_be_positive(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("policy budget values must be positive")
+        return value
+
+    @field_validator("inference_base_url")
+    @classmethod
+    def inference_base_url_must_be_absolute(cls, value: str) -> str:
+        try:
+            parts = urlsplit(value)
+            parts.port
+        except ValueError as exc:
+            raise ValueError("INFERENCE_BASE_URL syntax is invalid") from exc
+        if parts.scheme not in {"http", "https"} or not parts.hostname:
+            raise ValueError("INFERENCE_BASE_URL must be an absolute http or https URL")
+        if parts.username is not None or parts.password is not None:
+            raise ValueError("INFERENCE_BASE_URL must not contain credentials")
+        if parts.query or parts.fragment:
+            raise ValueError("INFERENCE_BASE_URL must not contain a query string or fragment")
+        return value
+
+    @field_validator("inference_router_model", "inference_synthesizer_model", "inference_embeddings_model")
+    @classmethod
+    def inference_models_must_be_non_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("inference model names must be non-empty")
+        return value
+
+    @field_validator(
+        "inference_connect_timeout_ms",
+        "inference_read_timeout_ms",
+        "inference_write_timeout_ms",
+        "inference_pool_timeout_ms",
+    )
+    @classmethod
+    def inference_timeouts_must_be_positive(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("inference timeout values must be positive")
+        return value
+
+    @field_validator("inference_max_retries")
+    @classmethod
+    def inference_retries_must_be_bounded(cls, value: int) -> int:
+        if not 0 <= value <= 5:
+            raise ValueError("INFERENCE_MAX_RETRIES must be between 0 and 5")
+        return value
+
+    @field_validator("inference_retry_backoff_ms")
+    @classmethod
+    def inference_backoff_must_be_bounded(cls, value: int) -> int:
+        if not 0 <= value <= 10000:
+            raise ValueError("INFERENCE_RETRY_BACKOFF_MS must be between 0 and 10000")
         return value
 
 

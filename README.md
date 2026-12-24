@@ -1,6 +1,6 @@
 # Self-hosted AI agent stack
 
-Phase 0 contains only the shared Docker network bootstrap and a thin Python 3.12 agent harness using FastAPI, LangChain, and LangGraph. Future UI, inference, search, scraping, gateway, MCP, browser, and state services are intentionally absent.
+Phase 1A contains the shared Docker network bootstrap, a thin Python 3.12 agent harness using FastAPI, LangChain, and LangGraph, and an independent Ollama inference service. Future UI, search, scraping, gateway, MCP, browser, and state services are intentionally absent.
 
 ## Layout
 
@@ -11,7 +11,7 @@ services/harness/      Independently built and upgraded agent harness
 
 ## Architecture
 
-The harness is the controlled, multi-homed pivot between isolated Docker network trust zones. It publishes no host port in Phase 0.
+The harness is the controlled, multi-homed pivot between isolated Docker network trust zones. It publishes no host port.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "16px"}}}%%
@@ -19,7 +19,7 @@ flowchart TB
     client([Operator / client])
     ui["Future UI / Gateway"]
     harness["agent-harness<br/>FastAPI · LangGraph · policy"]
-    ollama["Future Ollama"]
+    ollama["Ollama"]
     tools["Future web tools"]
     state["Future state services"]
     internet([Internet])
@@ -33,16 +33,16 @@ flowchart TB
 
     classDef active fill:#bbf7d0,stroke:#047857,color:#111827;
     classDef planned fill:#f3f4f6,stroke:#6b7280,color:#111827,stroke-dasharray:5 5;
-    class harness active;
-    class ui,ollama,tools,state planned;
+    class harness,ollama active;
+    class ui,tools,state planned;
 ```
 
 ### Network matrix
 
-| Network | Docker mode | Phase 0 members | Public egress | Purpose |
+| Network | Docker mode | Current members | Public egress | Purpose |
 | --- | --- | --- | --- | --- |
 | `ingress` | internal bridge | harness | No | Future UI/gateway-to-harness traffic only |
-| `inference` | internal bridge | harness | No | Future harness-to-Ollama traffic only |
+| `inference` | internal bridge | harness, Ollama | No | Harness-to-Ollama traffic only |
 | `web_egress` | bridge | harness | Yes | Future search, scraping, and browser-tool traffic |
 | `state` | internal bridge | harness | No | Future Postgres/Redis traffic only |
 
@@ -57,6 +57,17 @@ cp networks/.env.example networks/.env
 ```
 
 The bootstrap creates missing networks only. It refuses to mutate an existing network with an incompatible driver or internal/external mode.
+
+## Ollama
+
+```bash
+cd services/ollama
+cp .env.example .env
+docker compose up -d
+docker compose ps
+```
+
+Ollama attaches only to `inference` and does not publish a host port. Model weights persist in a named volume. Because `inference` is internal, the service cannot download models directly; use a controlled import/download process rather than weakening the network boundary.
 
 ## Harness
 
@@ -82,7 +93,7 @@ docker compose --profile test run --rm harness-test
 
 The test runner builds a separate test image and executes pytest with container networking disabled. No host Python installation, virtual environment, or package installation is required.
 
-## Phase 0 API
+## Harness API
 
 - `GET /healthz` — process health
 - `GET /readyz` — configuration, policy, and graph compilation readiness
@@ -92,6 +103,6 @@ Requests may supply a strict `X-Correlation-ID`; malformed or missing values are
 
 ## Security boundary notes
 
-Docker networks provide segmentation by membership, not complete zero-trust enforcement. Any member of a network can reach other members of that network, and the harness is intentionally multi-homed. Because the harness joins `web_egress` so it can reach future tool services, it technically has outbound network capability even though Phase 0 makes no external adapter calls. Later phases should add authenticated service-to-service access, route allowlists, egress filtering, and a controlled outbound proxy.
+Docker networks provide segmentation by membership, not complete zero-trust enforcement. Any member of a network can reach other members of that network, and the harness is intentionally multi-homed. Because the harness joins `web_egress` so it can reach future tool services, it technically has outbound network capability even though the Phase 1A agent path does not yet invoke external tools. Later phases should add authenticated service-to-service access, route allowlists, egress filtering, and a controlled outbound proxy.
 
 The deterministic SSRF module currently validates URL syntax and IP literals without resolving DNS. A live adapter must resolve every hostname, validate every resulting A/AAAA record, and connect only to a validated address to reduce DNS-rebinding risk.

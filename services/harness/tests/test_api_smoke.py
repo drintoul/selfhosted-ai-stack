@@ -14,6 +14,16 @@ def make_settings() -> Settings:
         policy_max_steps=12,
         policy_wall_clock_timeout_ms=120000,
         policy_crawl_cap=20,
+        inference_base_url="http://ollama.test",
+        inference_router_model="test-router-model",
+        inference_synthesizer_model="test-synthesizer-model",
+        inference_embeddings_model="test-embeddings-model",
+        inference_connect_timeout_ms=2000,
+        inference_read_timeout_ms=120000,
+        inference_write_timeout_ms=10000,
+        inference_pool_timeout_ms=2000,
+        inference_max_retries=1,
+        inference_retry_backoff_ms=250,
     )
 
 
@@ -28,6 +38,7 @@ def test_health_and_ready(client):
     ready = client.get("/readyz")
     assert ready.status_code == 200
     assert ready.json()["graph"] == "compiled"
+    assert ready.json()["inference_adapter"] == "configured_not_probed"
 
 
 def test_agent_invoke_and_correlation_id(client):

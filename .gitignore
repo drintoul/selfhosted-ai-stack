@@ -18,3 +18,6 @@ build/
 results/
 reports/
 data/
+
+# Local Ollama state and model weights.
+services/ollama/data/

@@ -1,0 +1,46 @@
+services:
+  ollama:
+    image: ${OLLAMA_IMAGE:?Set OLLAMA_IMAGE in .env}
+    container_name: ${OLLAMA_CONTAINER_NAME:?Set OLLAMA_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    cpus: ${OLLAMA_CPUS:?Set OLLAMA_CPUS in .env}
+    mem_limit: ${OLLAMA_MEMORY:?Set OLLAMA_MEMORY in .env}
+    pids_limit: ${OLLAMA_PIDS_LIMIT:?Set OLLAMA_PIDS_LIMIT in .env}
+    user: ${OLLAMA_RUN_USER:?Set OLLAMA_RUN_USER in .env}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      OLLAMA_HOST: ${OLLAMA_LISTEN_ADDRESS:?Set OLLAMA_LISTEN_ADDRESS in .env}
+      HOME: ${OLLAMA_CONTAINER_HOME:?Set OLLAMA_CONTAINER_HOME in .env}
+    volumes:
+      - type: bind
+        source: ${OLLAMA_DATA_PATH:?Set OLLAMA_DATA_PATH in .env}
+        target: ${OLLAMA_CONTAINER_HOME:?Set OLLAMA_CONTAINER_HOME in .env}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "ollama list >/dev/null 2>&1"
+      interval: ${OLLAMA_HEALTHCHECK_INTERVAL:?Set OLLAMA_HEALTHCHECK_INTERVAL in .env}
+      timeout: ${OLLAMA_HEALTHCHECK_TIMEOUT:?Set OLLAMA_HEALTHCHECK_TIMEOUT in .env}
+      retries: ${OLLAMA_HEALTHCHECK_RETRIES:?Set OLLAMA_HEALTHCHECK_RETRIES in .env}
+      start_period: ${OLLAMA_HEALTHCHECK_START_PERIOD:?Set OLLAMA_HEALTHCHECK_START_PERIOD in .env}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: ${OLLAMA_GPU_DRIVER:?Set OLLAMA_GPU_DRIVER in .env}
+              count: ${OLLAMA_GPU_COUNT:?Set OLLAMA_GPU_COUNT in .env}
+              capabilities:
+                - ${OLLAMA_GPU_CAPABILITY:?Set OLLAMA_GPU_CAPABILITY in .env}
+    networks:
+      inference:
+        aliases:
+          - ${OLLAMA_NETWORK_ALIAS:?Set OLLAMA_NETWORK_ALIAS in .env}
+
+networks:
+  inference:
+    external: true
+    name: ${NETWORK_INFERENCE:?Set NETWORK_INFERENCE in .env}

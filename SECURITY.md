@@ -29,7 +29,7 @@ Include, where possible:
 
 ## Supported versions
 
-The project is currently in Phase 0 and has no numbered release line. Only the current repository state is considered supported. Security fixes are not guaranteed to be backported.
+The project is in early phased development and has no numbered release line. Only the current repository state is considered supported. Security fixes are not guaranteed to be backported.
 
 ## Security expectations
 
@@ -53,6 +53,6 @@ Contributors and operators should preserve these defaults unless a documented de
 
 - Docker networks segment membership but do not alone provide complete zero-trust enforcement.
 - The harness is intentionally multi-homed and therefore is the controlled pivot between trust zones.
-- Because the harness is attached to `web_egress`, it technically has outbound network capability even though Phase 0 performs no external adapter calls.
-- Phase 0 validates URL syntax and IP literals but does not perform live DNS resolution or connection pinning. Live adapters must validate every resolved address and connect only to a validated address.
+- Because the harness is attached to `web_egress`, it technically has outbound network capability even though the current agent path does not yet invoke inference or external tools.
+- The current policy module validates URL syntax and IP literals but does not perform live DNS resolution or connection pinning. Live adapters must validate every resolved address and connect only to a validated address.
 - External Docker networks are host-global; sufficiently privileged Docker users and projects can attach additional containers to them.
