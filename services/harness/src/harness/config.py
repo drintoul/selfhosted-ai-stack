@@ -38,6 +38,22 @@ class Settings(BaseSettings):
     searxng_pool_timeout_ms: int
     searxng_max_retries: int
     searxng_retry_backoff_ms: int
+    firecrawl_base_url: str
+    firecrawl_token: str
+    firecrawl_connect_timeout_ms: int
+    firecrawl_read_timeout_ms: int
+    firecrawl_write_timeout_ms: int
+    firecrawl_pool_timeout_ms: int
+    firecrawl_max_retries: int
+    firecrawl_retry_backoff_ms: int
+    firecrawl_crawl_poll_interval_ms: int
+    playwright_base_url: str
+    playwright_connect_timeout_ms: int
+    playwright_read_timeout_ms: int
+    playwright_write_timeout_ms: int
+    playwright_pool_timeout_ms: int
+    playwright_max_retries: int
+    playwright_retry_backoff_ms: int
 
     @field_validator("harness_host")
     @classmethod
@@ -167,6 +183,54 @@ class Settings(BaseSettings):
     def searxng_backoff_must_be_bounded(cls, value: int) -> int:
         if not 0 <= value <= 10000:
             raise ValueError("SEARXNG_RETRY_BACKOFF_MS must be between 0 and 10000")
+        return value
+
+    @field_validator("firecrawl_base_url", "playwright_base_url")
+    @classmethod
+    def tool_base_urls_must_be_absolute(cls, value: str) -> str:
+        try:
+            parts = urlsplit(value)
+            parts.port
+        except ValueError as exc:
+            raise ValueError("tool base URL syntax is invalid") from exc
+        if parts.scheme not in {"http", "https"} or not parts.hostname:
+            raise ValueError("tool base URLs must be absolute http or https URLs")
+        if parts.username is not None or parts.password is not None:
+            raise ValueError("tool base URLs must not contain credentials")
+        if parts.query or parts.fragment:
+            raise ValueError("tool base URLs must not contain a query string or fragment")
+        return value
+
+    @field_validator("firecrawl_token")
+    @classmethod
+    def firecrawl_token_must_be_non_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("FIRECRAWL_TOKEN must be non-empty")
+        return value
+
+    @field_validator(
+        "firecrawl_connect_timeout_ms", "firecrawl_read_timeout_ms", "firecrawl_write_timeout_ms", "firecrawl_pool_timeout_ms",
+        "firecrawl_crawl_poll_interval_ms", "playwright_connect_timeout_ms", "playwright_read_timeout_ms",
+        "playwright_write_timeout_ms", "playwright_pool_timeout_ms",
+    )
+    @classmethod
+    def tool_timeouts_must_be_positive(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("tool timeout values must be positive")
+        return value
+
+    @field_validator("firecrawl_max_retries", "playwright_max_retries")
+    @classmethod
+    def tool_retries_must_be_bounded(cls, value: int) -> int:
+        if not 0 <= value <= 5:
+            raise ValueError("tool retry counts must be between 0 and 5")
+        return value
+
+    @field_validator("firecrawl_retry_backoff_ms", "playwright_retry_backoff_ms")
+    @classmethod
+    def tool_backoff_must_be_bounded(cls, value: int) -> int:
+        if not 0 <= value <= 10000:
+            raise ValueError("tool retry backoff values must be between 0 and 10000")
         return value
 
 

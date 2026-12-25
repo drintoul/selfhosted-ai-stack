@@ -32,6 +32,8 @@ def readyz(request: Request) -> dict[str, object]:
         "graph": "compiled",
         "inference_adapter": "configured_not_probed",
         "search_adapter": "configured_not_probed",
+        "scraper_adapter": "configured_not_probed",
+        "browser_adapter": "configured_not_probed",
     }
 
 

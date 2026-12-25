@@ -31,6 +31,22 @@ def make_settings() -> Settings:
         searxng_pool_timeout_ms=2000,
         searxng_max_retries=1,
         searxng_retry_backoff_ms=250,
+        firecrawl_base_url="http://firecrawl.test",
+        firecrawl_token="test-token",
+        firecrawl_connect_timeout_ms=2000,
+        firecrawl_read_timeout_ms=60000,
+        firecrawl_write_timeout_ms=10000,
+        firecrawl_pool_timeout_ms=2000,
+        firecrawl_max_retries=1,
+        firecrawl_retry_backoff_ms=250,
+        firecrawl_crawl_poll_interval_ms=1000,
+        playwright_base_url="http://playwright.test",
+        playwright_connect_timeout_ms=2000,
+        playwright_read_timeout_ms=70000,
+        playwright_write_timeout_ms=10000,
+        playwright_pool_timeout_ms=2000,
+        playwright_max_retries=1,
+        playwright_retry_backoff_ms=250,
     )
 
 
@@ -47,6 +63,8 @@ def test_health_and_ready(client):
     assert ready.json()["graph"] == "compiled"
     assert ready.json()["inference_adapter"] == "configured_not_probed"
     assert ready.json()["search_adapter"] == "configured_not_probed"
+    assert ready.json()["scraper_adapter"] == "configured_not_probed"
+    assert ready.json()["browser_adapter"] == "configured_not_probed"
 
 
 def test_agent_invoke_and_correlation_id(client):

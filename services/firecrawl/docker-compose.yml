@@ -1,0 +1,54 @@
+services:
+  firecrawl:
+    build:
+      context: .
+      args:
+        FIRECRAWL_LOCAL_VERSION: ${FIRECRAWL_LOCAL_VERSION:?Set FIRECRAWL_LOCAL_VERSION in .env}
+        FIRECRAWL_RUST_BUILD_IMAGE: ${FIRECRAWL_RUST_BUILD_IMAGE:?Set FIRECRAWL_RUST_BUILD_IMAGE in .env}
+        FIRECRAWL_DEBIAN_RUNTIME_IMAGE: ${FIRECRAWL_DEBIAN_RUNTIME_IMAGE:?Set FIRECRAWL_DEBIAN_RUNTIME_IMAGE in .env}
+    image: ${FIRECRAWL_IMAGE:?Set FIRECRAWL_IMAGE in .env}
+    container_name: ${FIRECRAWL_CONTAINER_NAME:?Set FIRECRAWL_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    user: ${FIRECRAWL_RUN_USER:?Set FIRECRAWL_RUN_USER in .env}
+    cpus: ${FIRECRAWL_CPUS:?Set FIRECRAWL_CPUS in .env}
+    mem_limit: ${FIRECRAWL_MEMORY:?Set FIRECRAWL_MEMORY in .env}
+    pids_limit: ${FIRECRAWL_PIDS_LIMIT:?Set FIRECRAWL_PIDS_LIMIT in .env}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=${FIRECRAWL_TMP_SIZE:?Set FIRECRAWL_TMP_SIZE in .env},mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      FIRECRAWL_CLOUD: ${FIRECRAWL_CLOUD:?Set FIRECRAWL_CLOUD in .env}
+      FIRECRAWL_LOCAL_TOKEN: ${FIRECRAWL_LOCAL_TOKEN:?Set FIRECRAWL_LOCAL_TOKEN in .env}
+      FIRECRAWL_LOCAL_BROWSER: ${FIRECRAWL_LOCAL_BROWSER:?Set FIRECRAWL_LOCAL_BROWSER in .env}
+      FIRECRAWL_LOCAL_HOME: ${FIRECRAWL_LOCAL_HOME:?Set FIRECRAWL_LOCAL_HOME in .env}
+      FIRECRAWL_INTERNAL_PORT: ${FIRECRAWL_INTERNAL_PORT:?Set FIRECRAWL_INTERNAL_PORT in .env}
+    command:
+      - serve
+      - --host
+      - ${FIRECRAWL_HOST:?Set FIRECRAWL_HOST in .env}
+      - --port
+      - ${FIRECRAWL_INTERNAL_PORT:?Set FIRECRAWL_INTERNAL_PORT in .env}
+      - --allowed-host
+      - ${FIRECRAWL_NETWORK_ALIAS:?Set FIRECRAWL_NETWORK_ALIAS in .env}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "bash -c 'exec 3<>/dev/tcp/127.0.0.1/$${FIRECRAWL_INTERNAL_PORT} && printf \"GET /health HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nAuthorization: Bearer %s\\r\\nConnection: close\\r\\n\\r\\n\" \"$${FIRECRAWL_LOCAL_TOKEN}\" >&3 && read -r status <&3 && case \"$$status\" in HTTP/1.*\\ 200*) exit 0;; *) exit 1;; esac'"
+      interval: ${FIRECRAWL_HEALTHCHECK_INTERVAL:?Set FIRECRAWL_HEALTHCHECK_INTERVAL in .env}
+      timeout: ${FIRECRAWL_HEALTHCHECK_TIMEOUT:?Set FIRECRAWL_HEALTHCHECK_TIMEOUT in .env}
+      retries: ${FIRECRAWL_HEALTHCHECK_RETRIES:?Set FIRECRAWL_HEALTHCHECK_RETRIES in .env}
+      start_period: ${FIRECRAWL_HEALTHCHECK_START_PERIOD:?Set FIRECRAWL_HEALTHCHECK_START_PERIOD in .env}
+    networks:
+      web_egress:
+        aliases:
+          - ${FIRECRAWL_NETWORK_ALIAS:?Set FIRECRAWL_NETWORK_ALIAS in .env}
+
+networks:
+  web_egress:
+    external: true
+    name: ${NETWORK_WEB_EGRESS:?Set NETWORK_WEB_EGRESS in .env}

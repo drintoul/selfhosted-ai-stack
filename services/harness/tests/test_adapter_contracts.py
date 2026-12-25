@@ -3,9 +3,11 @@ import asyncio
 import pytest
 from pydantic import ValidationError
 
+from harness.adapters.browser import BrowserAdapter
 from harness.adapters.inference import InferenceAdapter
 from harness.adapters.scraper import ScraperAdapter
 from harness.adapters.search import SearchAdapter
+from harness.contracts.v1.browser import BrowserRenderRequest, BrowserRenderResponse
 from harness.contracts.v1.inference import (
     EmbeddingRequest,
     EmbeddingResponse,
@@ -111,6 +113,17 @@ class FakeSearchAdapter(SearchAdapter):
         )
 
 
+class FakeBrowserAdapter(BrowserAdapter):
+    async def render(self, request: BrowserRenderRequest) -> BrowserRenderResponse:
+        return BrowserRenderResponse(
+            url=request.url,
+            status_code=200,
+            title="Rendered",
+            html="<html></html>",
+            text="text",
+        )
+
+
 class FakeScraperAdapter(ScraperAdapter):
     async def scrape(self, request):
         return ScrapeResponse(url=request.url, status_code=200, requires_js=False)
@@ -124,9 +137,11 @@ def test_adapter_contract_versions_and_async_contracts():
     inference = FakeInferenceAdapter()
     search = FakeSearchAdapter()
     scraper = FakeScraperAdapter()
+    browser = FakeBrowserAdapter()
     assert inference.contract_version == "v1"
     assert search.contract_version == "v1"
     assert scraper.contract_version == "v1"
+    assert browser.contract_version == "v1"
 
     inference_response = asyncio.run(
         inference.generate(
@@ -143,6 +158,11 @@ def test_adapter_contract_versions_and_async_contracts():
     search_response = asyncio.run(search.search(SearchRequest(query="example", max_results=1)))
     assert len(search_response.results) == 1
 
+    browser_response = asyncio.run(
+        browser.render(BrowserRenderRequest(url="https://example.com", timeout_ms=1000, wait_after_load_ms=0))
+    )
+    assert browser_response.status_code == 200
+
 
 def test_abstract_adapters_cannot_be_instantiated():
     with pytest.raises(TypeError):
@@ -151,3 +171,5 @@ def test_abstract_adapters_cannot_be_instantiated():
         SearchAdapter()
     with pytest.raises(TypeError):
         ScraperAdapter()
+    with pytest.raises(TypeError):
+        BrowserAdapter()

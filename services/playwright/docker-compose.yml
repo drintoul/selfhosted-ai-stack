@@ -1,0 +1,45 @@
+services:
+  playwright:
+    image: ${PLAYWRIGHT_IMAGE:?Set PLAYWRIGHT_IMAGE in .env}
+    container_name: ${PLAYWRIGHT_CONTAINER_NAME:?Set PLAYWRIGHT_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    user: ${PLAYWRIGHT_RUN_USER:?Set PLAYWRIGHT_RUN_USER in .env}
+    cpus: ${PLAYWRIGHT_CPUS:?Set PLAYWRIGHT_CPUS in .env}
+    mem_limit: ${PLAYWRIGHT_MEMORY:?Set PLAYWRIGHT_MEMORY in .env}
+    pids_limit: ${PLAYWRIGHT_PIDS_LIMIT:?Set PLAYWRIGHT_PIDS_LIMIT in .env}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=${PLAYWRIGHT_TMP_SIZE:?Set PLAYWRIGHT_TMP_SIZE in .env},mode=1777
+      - /home/node:rw,nosuid,nodev,noexec,size=${PLAYWRIGHT_HOME_TMP_SIZE:?Set PLAYWRIGHT_HOME_TMP_SIZE in .env},mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - node
+      - dist/api.js
+    environment:
+      PORT: ${PLAYWRIGHT_INTERNAL_PORT:?Set PLAYWRIGHT_INTERNAL_PORT in .env}
+      BLOCK_MEDIA: ${PLAYWRIGHT_BLOCK_MEDIA:?Set PLAYWRIGHT_BLOCK_MEDIA in .env}
+      MAX_CONCURRENT_PAGES: ${PLAYWRIGHT_MAX_CONCURRENT_PAGES:?Set PLAYWRIGHT_MAX_CONCURRENT_PAGES in .env}
+      ALLOW_LOCAL_WEBHOOKS: ${PLAYWRIGHT_ALLOW_LOCAL_WEBHOOKS:?Set PLAYWRIGHT_ALLOW_LOCAL_WEBHOOKS in .env}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:'+process.env.PORT+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: ${PLAYWRIGHT_HEALTHCHECK_INTERVAL:?Set PLAYWRIGHT_HEALTHCHECK_INTERVAL in .env}
+      timeout: ${PLAYWRIGHT_HEALTHCHECK_TIMEOUT:?Set PLAYWRIGHT_HEALTHCHECK_TIMEOUT in .env}
+      retries: ${PLAYWRIGHT_HEALTHCHECK_RETRIES:?Set PLAYWRIGHT_HEALTHCHECK_RETRIES in .env}
+      start_period: ${PLAYWRIGHT_HEALTHCHECK_START_PERIOD:?Set PLAYWRIGHT_HEALTHCHECK_START_PERIOD in .env}
+    networks:
+      web_egress:
+        aliases:
+          - ${PLAYWRIGHT_NETWORK_ALIAS:?Set PLAYWRIGHT_NETWORK_ALIAS in .env}
+
+networks:
+  web_egress:
+    external: true
+    name: ${NETWORK_WEB_EGRESS:?Set NETWORK_WEB_EGRESS in .env}

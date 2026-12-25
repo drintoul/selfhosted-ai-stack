@@ -29,6 +29,7 @@ class ScrapeResponse(ContractModel):
     contract_version: Literal["v1"] = "v1"
     url: AnyHttpUrl
     status_code: int = Field(ge=100, le=599)
+    title: str | None = Field(default=None, max_length=512)
     markdown: str | None = None
     html: str | None = None
     links: list[AnyHttpUrl] = Field(default_factory=list, max_length=1000)

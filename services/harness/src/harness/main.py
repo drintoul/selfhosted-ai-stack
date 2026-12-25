@@ -6,7 +6,9 @@ import httpx
 import uvicorn
 from fastapi import FastAPI
 
+from harness.adapters.firecrawl import FirecrawlScraperAdapter
 from harness.adapters.ollama import OllamaInferenceAdapter
+from harness.adapters.playwright import PlaywrightBrowserAdapter
 from harness.adapters.searxng import SearxngSearchAdapter
 from harness.api.middleware import CorrelationIdMiddleware
 from harness.api.routes import router
@@ -51,13 +53,45 @@ def create_app(settings: Settings) -> FastAPI:
             retry_backoff_ms=settings.searxng_retry_backoff_ms,
             correlation_id_header=settings.harness_correlation_id_header,
         )
+        firecrawl_timeout = httpx.Timeout(
+            connect=settings.firecrawl_connect_timeout_ms / 1000,
+            read=settings.firecrawl_read_timeout_ms / 1000,
+            write=settings.firecrawl_write_timeout_ms / 1000,
+            pool=settings.firecrawl_pool_timeout_ms / 1000,
+        )
+        scraper_adapter = FirecrawlScraperAdapter(
+            base_url=settings.firecrawl_base_url,
+            token=settings.firecrawl_token,
+            timeout=firecrawl_timeout,
+            max_retries=settings.firecrawl_max_retries,
+            retry_backoff_ms=settings.firecrawl_retry_backoff_ms,
+            crawl_poll_interval_ms=settings.firecrawl_crawl_poll_interval_ms,
+            correlation_id_header=settings.harness_correlation_id_header,
+        )
+        playwright_timeout = httpx.Timeout(
+            connect=settings.playwright_connect_timeout_ms / 1000,
+            read=settings.playwright_read_timeout_ms / 1000,
+            write=settings.playwright_write_timeout_ms / 1000,
+            pool=settings.playwright_pool_timeout_ms / 1000,
+        )
+        browser_adapter = PlaywrightBrowserAdapter(
+            base_url=settings.playwright_base_url,
+            timeout=playwright_timeout,
+            max_retries=settings.playwright_max_retries,
+            retry_backoff_ms=settings.playwright_retry_backoff_ms,
+            correlation_id_header=settings.harness_correlation_id_header,
+        )
         app.state.inference_adapter = inference_adapter
         app.state.search_adapter = search_adapter
+        app.state.scraper_adapter = scraper_adapter
+        app.state.browser_adapter = browser_adapter
         try:
             yield
         finally:
             await inference_adapter.aclose()
             await search_adapter.aclose()
+            await scraper_adapter.aclose()
+            await browser_adapter.aclose()
 
     app = FastAPI(
         title="AI agent harness",
