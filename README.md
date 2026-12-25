@@ -7,6 +7,7 @@ Phase 1A contains the shared Docker network bootstrap, a thin Python 3.12 agent 
 ```text
 networks/              External Docker network bootstrap and audit scripts
 services/harness/      Independently built and upgraded agent harness
+services/ollama/       Independent Ollama inference service and local model data
 ```
 
 ## Architecture
@@ -63,11 +64,63 @@ The bootstrap creates missing networks only. It refuses to mutate an existing ne
 ```bash
 cd services/ollama
 cp .env.example .env
+chmod 600 .env
+mkdir -p data
 docker compose up -d
 docker compose ps
 ```
 
-Ollama attaches only to `inference` and does not publish a host port. Model weights persist in a named volume. Because `inference` is internal, the service cannot download models directly; use a controlled import/download process rather than weakening the network boundary.
+Ollama attaches only to `inference` and does not publish a host port. Model weights persist in the local bind mount at `services/ollama/data/.ollama/models`, which is excluded by `.gitignore`.
+
+Because `inference` is internal, running `docker compose exec ollama ollama pull ...` against the runtime service is expected to fail with registry DNS/connectivity errors. Do not attach the runtime service to `web_egress` to work around this. Use a temporary, egress-capable puller container instead:
+
+```bash
+cd services/ollama
+set -a
+. ./.env
+set +a
+
+# Avoid concurrent writes to the model store during the maintenance window.
+docker compose stop ollama
+
+host_data_path=$(realpath "${OLLAMA_DATA_PATH}")
+
+docker run -d \
+  --name ollama-model-puller \
+  --network web_egress \
+  --user "${OLLAMA_RUN_USER}" \
+  --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  --cpus "${OLLAMA_CPUS}" \
+  --memory "${OLLAMA_MEMORY}" \
+  --pids-limit "${OLLAMA_PIDS_LIMIT}" \
+  -e "HOME=${OLLAMA_CONTAINER_HOME}" \
+  -v "${host_data_path}:${OLLAMA_CONTAINER_HOME}" \
+  "${OLLAMA_IMAGE}"
+
+# Wait until the temporary server is accepting local commands.
+until docker exec ollama-model-puller ollama list >/dev/null 2>&1; do
+  sleep 1
+done
+
+# Replace these examples with exact registry model names and tags.
+for model in \
+  qwen3:8b \
+  nomic-embed-text
+do
+  docker exec ollama-model-puller ollama pull "$model"
+done
+
+# Always remove the temporary egress-capable server, then restart the
+# internal runtime service.
+docker stop ollama-model-puller
+docker rm ollama-model-puller
+docker compose start ollama
+
+docker exec agent-ollama ollama list
+```
+
+The puller never publishes a host port and is attached only to `web_egress`; the long-running Ollama service remains attached only to `inference`. If pulling reaches the registry but reports a missing manifest, verify that the model name and tag exist in the Ollama registry. See `services/ollama/README.md` for additional operational details.
 
 ## Harness
 
