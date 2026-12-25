@@ -1,0 +1,44 @@
+services:
+  searxng:
+    image: ${SEARXNG_IMAGE:?Set SEARXNG_IMAGE in .env}
+    container_name: ${SEARXNG_CONTAINER_NAME:?Set SEARXNG_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    user: ${SEARXNG_RUN_USER:?Set SEARXNG_RUN_USER in .env}
+    cpus: ${SEARXNG_CPUS:?Set SEARXNG_CPUS in .env}
+    mem_limit: ${SEARXNG_MEMORY:?Set SEARXNG_MEMORY in .env}
+    pids_limit: ${SEARXNG_PIDS_LIMIT:?Set SEARXNG_PIDS_LIMIT in .env}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=${SEARXNG_TMP_SIZE:?Set SEARXNG_TMP_SIZE in .env},mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?Set SEARXNG_SECRET in .env}
+      SEARXNG_PORT: ${SEARXNG_INTERNAL_PORT:?Set SEARXNG_INTERNAL_PORT in .env}
+    volumes:
+      - type: bind
+        source: ${SEARXNG_SETTINGS_FILE:?Set SEARXNG_SETTINGS_FILE in .env}
+        target: ${SEARXNG_CONTAINER_SETTINGS_FILE:?Set SEARXNG_CONTAINER_SETTINGS_FILE in .env}
+        read_only: true
+    healthcheck:
+      test:
+        - CMD
+        - /usr/local/searxng/.venv/bin/python
+        - -c
+        - "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ['SEARXNG_PORT']+'/healthz', timeout=2).close()"
+      interval: ${SEARXNG_HEALTHCHECK_INTERVAL:?Set SEARXNG_HEALTHCHECK_INTERVAL in .env}
+      timeout: ${SEARXNG_HEALTHCHECK_TIMEOUT:?Set SEARXNG_HEALTHCHECK_TIMEOUT in .env}
+      retries: ${SEARXNG_HEALTHCHECK_RETRIES:?Set SEARXNG_HEALTHCHECK_RETRIES in .env}
+      start_period: ${SEARXNG_HEALTHCHECK_START_PERIOD:?Set SEARXNG_HEALTHCHECK_START_PERIOD in .env}
+    networks:
+      web_egress:
+        aliases:
+          - ${SEARXNG_NETWORK_ALIAS:?Set SEARXNG_NETWORK_ALIAS in .env}
+
+networks:
+  web_egress:
+    external: true
+    name: ${NETWORK_WEB_EGRESS:?Set NETWORK_WEB_EGRESS in .env}

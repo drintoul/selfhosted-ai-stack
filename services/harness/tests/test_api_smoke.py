@@ -24,6 +24,13 @@ def make_settings() -> Settings:
         inference_pool_timeout_ms=2000,
         inference_max_retries=1,
         inference_retry_backoff_ms=250,
+        searxng_base_url="http://searxng.test",
+        searxng_connect_timeout_ms=2000,
+        searxng_read_timeout_ms=15000,
+        searxng_write_timeout_ms=5000,
+        searxng_pool_timeout_ms=2000,
+        searxng_max_retries=1,
+        searxng_retry_backoff_ms=250,
     )
 
 
@@ -39,6 +46,7 @@ def test_health_and_ready(client):
     assert ready.status_code == 200
     assert ready.json()["graph"] == "compiled"
     assert ready.json()["inference_adapter"] == "configured_not_probed"
+    assert ready.json()["search_adapter"] == "configured_not_probed"
 
 
 def test_agent_invoke_and_correlation_id(client):

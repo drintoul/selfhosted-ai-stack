@@ -105,7 +105,7 @@ class FakeSearchAdapter(SearchAdapter):
         return SearchResponse(
             provider="test-search",
             results=[
-                SearchResult(title="Example", url="https://example.com", snippet="example", position=1)
+                SearchResult(title="Example", url="https://example.com", snippet="example", engine="test-engine", position=1)
             ],
             took_ms=1,
         )

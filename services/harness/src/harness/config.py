@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     inference_pool_timeout_ms: int
     inference_max_retries: int
     inference_retry_backoff_ms: int
+    searxng_base_url: str
+    searxng_connect_timeout_ms: int
+    searxng_read_timeout_ms: int
+    searxng_write_timeout_ms: int
+    searxng_pool_timeout_ms: int
+    searxng_max_retries: int
+    searxng_retry_backoff_ms: int
 
     @field_validator("harness_host")
     @classmethod
@@ -118,6 +125,48 @@ class Settings(BaseSettings):
     def inference_backoff_must_be_bounded(cls, value: int) -> int:
         if not 0 <= value <= 10000:
             raise ValueError("INFERENCE_RETRY_BACKOFF_MS must be between 0 and 10000")
+        return value
+
+    @field_validator("searxng_base_url")
+    @classmethod
+    def searxng_base_url_must_be_absolute(cls, value: str) -> str:
+        try:
+            parts = urlsplit(value)
+            parts.port
+        except ValueError as exc:
+            raise ValueError("SEARXNG_BASE_URL syntax is invalid") from exc
+        if parts.scheme not in {"http", "https"} or not parts.hostname:
+            raise ValueError("SEARXNG_BASE_URL must be an absolute http or https URL")
+        if parts.username is not None or parts.password is not None:
+            raise ValueError("SEARXNG_BASE_URL must not contain credentials")
+        if parts.query or parts.fragment:
+            raise ValueError("SEARXNG_BASE_URL must not contain a query string or fragment")
+        return value
+
+    @field_validator(
+        "searxng_connect_timeout_ms",
+        "searxng_read_timeout_ms",
+        "searxng_write_timeout_ms",
+        "searxng_pool_timeout_ms",
+    )
+    @classmethod
+    def searxng_timeouts_must_be_positive(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("searxng timeout values must be positive")
+        return value
+
+    @field_validator("searxng_max_retries")
+    @classmethod
+    def searxng_retries_must_be_bounded(cls, value: int) -> int:
+        if not 0 <= value <= 5:
+            raise ValueError("SEARXNG_MAX_RETRIES must be between 0 and 5")
+        return value
+
+    @field_validator("searxng_retry_backoff_ms")
+    @classmethod
+    def searxng_backoff_must_be_bounded(cls, value: int) -> int:
+        if not 0 <= value <= 10000:
+            raise ValueError("SEARXNG_RETRY_BACKOFF_MS must be between 0 and 10000")
         return value
 
 

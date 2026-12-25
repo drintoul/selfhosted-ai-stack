@@ -7,6 +7,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from harness.adapters.ollama import OllamaInferenceAdapter
+from harness.adapters.searxng import SearxngSearchAdapter
 from harness.api.middleware import CorrelationIdMiddleware
 from harness.api.routes import router
 from harness.config import Settings, load_settings
@@ -25,7 +26,7 @@ def create_app(settings: Settings) -> FastAPI:
             write=settings.inference_write_timeout_ms / 1000,
             pool=settings.inference_pool_timeout_ms / 1000,
         )
-        adapter = OllamaInferenceAdapter(
+        inference_adapter = OllamaInferenceAdapter(
             base_url=settings.inference_base_url,
             role_models={
                 ModelRole.ROUTER: settings.inference_router_model,
@@ -37,11 +38,26 @@ def create_app(settings: Settings) -> FastAPI:
             retry_backoff_ms=settings.inference_retry_backoff_ms,
             correlation_id_header=settings.harness_correlation_id_header,
         )
-        app.state.inference_adapter = adapter
+        search_timeout = httpx.Timeout(
+            connect=settings.searxng_connect_timeout_ms / 1000,
+            read=settings.searxng_read_timeout_ms / 1000,
+            write=settings.searxng_write_timeout_ms / 1000,
+            pool=settings.searxng_pool_timeout_ms / 1000,
+        )
+        search_adapter = SearxngSearchAdapter(
+            base_url=settings.searxng_base_url,
+            timeout=search_timeout,
+            max_retries=settings.searxng_max_retries,
+            retry_backoff_ms=settings.searxng_retry_backoff_ms,
+            correlation_id_header=settings.harness_correlation_id_header,
+        )
+        app.state.inference_adapter = inference_adapter
+        app.state.search_adapter = search_adapter
         try:
             yield
         finally:
-            await adapter.aclose()
+            await inference_adapter.aclose()
+            await search_adapter.aclose()
 
     app = FastAPI(
         title="AI agent harness",

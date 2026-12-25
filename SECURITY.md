@@ -53,6 +53,8 @@ Contributors and operators should preserve these defaults unless a documented de
 
 - Docker networks segment membership but do not alone provide complete zero-trust enforcement.
 - The harness is intentionally multi-homed and therefore is the controlled pivot between trust zones.
-- Because the harness is attached to `web_egress`, it technically has outbound network capability even though the current agent path does not yet invoke inference or external tools.
-- The current policy module validates URL syntax and IP literals but does not perform live DNS resolution or connection pinning. Live adapters must validate every resolved address and connect only to a validated address.
+- Because the harness is attached to `web_egress`, it technically has outbound network capability even though the current minimal agent path does not yet invoke search or other external tools.
+- SearXNG is intentionally exposed only through its internal Docker network alias, but every member of `web_egress` can technically reach it because Docker network membership is not service-level authentication.
+- SearXNG itself egresses to public upstream search engines. Public engines may observe query content and can rate-limit, CAPTCHA, or suspend automated traffic.
+- The current policy module validates URL syntax and IP literals but does not perform live DNS resolution or connection pinning. The search adapter uses it to filter result URLs before returning them to callers; any future fetching adapter must validate every resolved address and connect only to a validated address.
 - External Docker networks are host-global; sufficiently privileged Docker users and projects can attach additional containers to them.

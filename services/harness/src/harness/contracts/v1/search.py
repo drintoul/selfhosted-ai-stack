@@ -20,6 +20,7 @@ class SearchResult(ContractModel):
     title: str = Field(min_length=1, max_length=512)
     url: AnyHttpUrl
     snippet: str = Field(default="", max_length=4096)
+    engine: str = Field(min_length=1, max_length=128)
     position: int = Field(ge=1)
 
 

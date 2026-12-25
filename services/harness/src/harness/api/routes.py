@@ -27,7 +27,12 @@ def readyz(request: Request) -> dict[str, object]:
         crawl_cap=settings.policy_crawl_cap,
     )
     build_harness_graph(probe_budget)
-    return {"status": "ready", "graph": "compiled", "inference_adapter": "configured_not_probed"}
+    return {
+        "status": "ready",
+        "graph": "compiled",
+        "inference_adapter": "configured_not_probed",
+        "search_adapter": "configured_not_probed",
+    }
 
 
 @router.post("/v1/agent/invoke", response_model=AgentInvokeResponse)
