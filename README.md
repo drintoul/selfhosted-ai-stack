@@ -1,6 +1,25 @@
 # Self-hosted AI agent stack
 
-Phases 1A and 1B contain the shared Docker network bootstrap, a thin Python 3.12 agent harness using FastAPI, LangChain, and LangGraph, an independent Ollama inference service, and an independent SearXNG metasearch service. Future UI, scraping, gateway, MCP, browser, and state services are intentionally absent.
+This repository is an early, security-first implementation of a self-hosted AI agent stack. It currently provides segmented Docker networks, a thin Python 3.12 agent harness using FastAPI, LangChain, and LangGraph, independent Ollama inference, independent internal SearXNG metasearch, and live harness adapters for inference and search.
+
+It is not yet a complete agent product. UI, gateway, Firecrawl scraping, Playwright browser automation, MCP integration, persistent state services, service-to-service authorization, and production-grade egress controls remain roadmap work.
+
+
+## Implementation status and roadmap
+
+| Area | Status | Implemented / remaining |
+| --- | --- | --- |
+| Docker network segmentation | Implemented | External `ingress`, `inference`, `web_egress`, and `state` networks with bootstrap and audit scripts. Remaining: service-level authorization and stronger egress enforcement. |
+| Agent harness foundation | Implemented | FastAPI application, strict configuration, correlation IDs, execution budgets, default-deny tool policy, typed adapter contracts, minimal LangGraph invocation, and network-disabled tests. Remaining: real model/tool-using agent workflows. |
+| Local inference | Implemented | Independently deployed Ollama service, internal-only network attachment, local model bind mount, controlled model-pull workflow, and live harness inference adapter. Remaining: use inference from the graph. |
+| Metasearch | Implemented | Independently deployed internal SearXNG service, JSON API configuration, no host port publication, and live harness search adapter with retries, timeouts, correlation headers, typed results, and result-url filtering. Remaining: expose search as an authorized graph tool. |
+| Web scraping / Firecrawl | Planned | No Firecrawl service or scraper adapter implementation yet. |
+| Browser automation / Playwright | Planned | No browser service or escalation path yet. |
+| Gateway and UI | Planned | No operator UI or ingress gateway yet; the harness intentionally has no published host port. |
+| MCP integration | Planned | No MCP server or tool bridge yet. |
+| Persistent state | Planned | The isolated `state` network exists, but Postgres, Redis, checkpointing, memory, and artifact storage services are not implemented. |
+| Zero-trust controls | Partially implemented | Containers are hardened, networks segmented, configuration is strict, tool use is default-deny, and basic SSRF policy exists. Remaining: authenticated service-to-service access, route allowlists, DNS-resolution validation and connection pinning, controlled outbound proxying, and egress filtering. |
+| Observability and operations | Partially implemented | Health/readiness endpoints, correlation IDs, pinned dependencies, and repeatable tests exist. Remaining: centralized logs, metrics, tracing, alerting, backup/restore, upgrade automation, and release/versioning policy. |
 
 ## Layout
 
@@ -179,6 +198,6 @@ Requests may supply a strict `X-Correlation-ID`; malformed or missing values are
 
 ## Security boundary notes
 
-Docker networks provide segmentation by membership, not complete zero-trust enforcement. Any member of a network can reach other members of that network, and the harness is intentionally multi-homed. Because the harness joins `web_egress` so it can reach SearXNG and future tool services, it technically has outbound network capability even though the current minimal agent path does not yet invoke external tools. Later phases should add authenticated service-to-service access, route allowlists, egress filtering, and a controlled outbound proxy.
+Docker networks provide segmentation by membership, not complete zero-trust enforcement. Any member of a network can reach other members of that network, and the harness is intentionally multi-homed. Because the harness joins `web_egress` so it can reach SearXNG and future tool services, it technically has outbound network capability even though the current minimal agent path does not yet invoke external tools. Roadmap work should add authenticated service-to-service access, route allowlists, egress filtering, and a controlled outbound proxy.
 
 The deterministic SSRF module currently validates URL syntax and IP literals without resolving DNS. A live adapter must resolve every hostname, validate every resulting A/AAAA record, and connect only to a validated address to reduce DNS-rebinding risk.
