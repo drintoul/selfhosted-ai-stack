@@ -1,7 +1,9 @@
 import ipaddress
 from urllib.parse import urlsplit
 
-from pydantic import field_validator
+import re
+
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +27,7 @@ class Settings(BaseSettings):
     inference_router_model: str
     inference_synthesizer_model: str
     inference_embeddings_model: str
+    inference_embedding_num_threads: int
     inference_connect_timeout_ms: int
     inference_read_timeout_ms: int
     inference_write_timeout_ms: int
@@ -54,6 +57,27 @@ class Settings(BaseSettings):
     playwright_pool_timeout_ms: int
     playwright_max_retries: int
     playwright_retry_backoff_ms: int
+    postgres_host: str
+    postgres_port: int
+    postgres_db: str
+    postgres_user: str
+    postgres_password: str
+    postgres_sslmode: str
+    postgres_connect_timeout_ms: int
+    postgres_pool_min_size: int
+    postgres_pool_max_size: int
+    postgres_pool_timeout_ms: int
+    postgres_application_name: str
+    qdrant_base_url: str
+    qdrant_api_key: str
+    qdrant_collection: str
+    qdrant_distance: str
+    qdrant_connect_timeout_ms: int
+    qdrant_read_timeout_ms: int
+    qdrant_write_timeout_ms: int
+    qdrant_pool_timeout_ms: int
+    qdrant_max_retries: int
+    qdrant_retry_backoff_ms: int
 
     @field_validator("harness_host")
     @classmethod
@@ -115,6 +139,13 @@ class Settings(BaseSettings):
     def inference_models_must_be_non_empty(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("inference model names must be non-empty")
+        return value
+
+    @field_validator("inference_embedding_num_threads")
+    @classmethod
+    def inference_embedding_threads_must_be_bounded(cls, value: int) -> int:
+        if not 1 <= value <= 128:
+            raise ValueError("INFERENCE_EMBEDDING_NUM_THREADS must be between 1 and 128")
         return value
 
     @field_validator(
@@ -185,7 +216,7 @@ class Settings(BaseSettings):
             raise ValueError("SEARXNG_RETRY_BACKOFF_MS must be between 0 and 10000")
         return value
 
-    @field_validator("firecrawl_base_url", "playwright_base_url")
+    @field_validator("firecrawl_base_url", "playwright_base_url", "qdrant_base_url")
     @classmethod
     def tool_base_urls_must_be_absolute(cls, value: str) -> str:
         try:
@@ -211,7 +242,8 @@ class Settings(BaseSettings):
     @field_validator(
         "firecrawl_connect_timeout_ms", "firecrawl_read_timeout_ms", "firecrawl_write_timeout_ms", "firecrawl_pool_timeout_ms",
         "firecrawl_crawl_poll_interval_ms", "playwright_connect_timeout_ms", "playwright_read_timeout_ms",
-        "playwright_write_timeout_ms", "playwright_pool_timeout_ms",
+        "playwright_write_timeout_ms", "playwright_pool_timeout_ms", "qdrant_connect_timeout_ms", "qdrant_read_timeout_ms",
+        "qdrant_write_timeout_ms", "qdrant_pool_timeout_ms",
     )
     @classmethod
     def tool_timeouts_must_be_positive(cls, value: int) -> int:
@@ -219,19 +251,83 @@ class Settings(BaseSettings):
             raise ValueError("tool timeout values must be positive")
         return value
 
-    @field_validator("firecrawl_max_retries", "playwright_max_retries")
+    @field_validator("firecrawl_max_retries", "playwright_max_retries", "qdrant_max_retries")
     @classmethod
     def tool_retries_must_be_bounded(cls, value: int) -> int:
         if not 0 <= value <= 5:
             raise ValueError("tool retry counts must be between 0 and 5")
         return value
 
-    @field_validator("firecrawl_retry_backoff_ms", "playwright_retry_backoff_ms")
+    @field_validator("firecrawl_retry_backoff_ms", "playwright_retry_backoff_ms", "qdrant_retry_backoff_ms")
     @classmethod
     def tool_backoff_must_be_bounded(cls, value: int) -> int:
         if not 0 <= value <= 10000:
             raise ValueError("tool retry backoff values must be between 0 and 10000")
         return value
+
+    @field_validator("postgres_host")
+    @classmethod
+    def postgres_host_must_be_safe(cls, value: str) -> str:
+        if not value or len(value) > 253 or any(char.isspace() for char in value) or "/" in value:
+            raise ValueError("POSTGRES_HOST must be a non-empty host name or IP literal without whitespace")
+        return value
+
+    @field_validator("postgres_port")
+    @classmethod
+    def postgres_port_must_be_valid(cls, value: int) -> int:
+        if not 1 <= value <= 65535:
+            raise ValueError("POSTGRES_PORT must be between 1 and 65535")
+        return value
+
+    @field_validator("postgres_db", "postgres_user", "postgres_password", "postgres_application_name")
+    @classmethod
+    def postgres_required_values_must_be_non_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("PostgreSQL database, user, password, and application-name values must be non-empty")
+        return value
+
+    @field_validator("postgres_sslmode")
+    @classmethod
+    def postgres_sslmode_must_be_known(cls, value: str) -> str:
+        allowed = {"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
+        if value not in allowed:
+            raise ValueError(f"POSTGRES_SSLMODE must be one of {sorted(allowed)}")
+        return value
+
+    @field_validator("postgres_connect_timeout_ms", "postgres_pool_min_size", "postgres_pool_max_size", "postgres_pool_timeout_ms")
+    @classmethod
+    def postgres_numeric_values_must_be_positive(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("PostgreSQL timeout and pool values must be positive")
+        return value
+
+    @field_validator("qdrant_api_key")
+    @classmethod
+    def qdrant_api_key_must_be_non_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("QDRANT_API_KEY must be non-empty")
+        return value
+
+    @field_validator("qdrant_collection")
+    @classmethod
+    def qdrant_collection_must_be_safe(cls, value: str) -> str:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]{0,127}", value):
+            raise ValueError("QDRANT_COLLECTION must be 1-128 characters and use letters, numbers, underscores, or hyphens")
+        return value
+
+    @field_validator("qdrant_distance")
+    @classmethod
+    def qdrant_distance_must_be_known(cls, value: str) -> str:
+        allowed = {"Cosine", "Euclid", "Dot", "Manhattan"}
+        if value not in allowed:
+            raise ValueError(f"QDRANT_DISTANCE must be one of {sorted(allowed)}")
+        return value
+
+    @model_validator(mode="after")
+    def postgres_pool_bounds_are_consistent(self):
+        if self.postgres_pool_min_size > self.postgres_pool_max_size:
+            raise ValueError("POSTGRES_POOL_MIN_SIZE must not exceed POSTGRES_POOL_MAX_SIZE")
+        return self
 
 
 def load_settings() -> Settings:

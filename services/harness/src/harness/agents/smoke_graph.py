@@ -36,6 +36,7 @@ def build_smoke_graph(
     scraper_adapter: ScraperAdapter,
     browser_adapter: BrowserAdapter,
     inference_adapter: InferenceAdapter,
+    checkpointer=None,
 ):
     builder = StateGraph(SmokeGraphState)
     builder.add_node("search_node", make_search_node(budget, search_adapter))
@@ -50,4 +51,4 @@ def build_smoke_graph(
     builder.add_conditional_edges("synthesize_node", _route_after_synthesize)
     builder.add_edge("success_node", END)
     builder.add_edge("error_node", END)
-    return builder.compile()
+    return builder.compile(checkpointer=checkpointer)

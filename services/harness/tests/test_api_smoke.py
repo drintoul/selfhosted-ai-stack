@@ -1,5 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
+from langgraph.checkpoint.memory import InMemorySaver
 
 from harness.config import Settings
 from harness.main import create_app
@@ -18,6 +19,7 @@ def make_settings() -> Settings:
         inference_router_model="test-router-model",
         inference_synthesizer_model="test-synthesizer-model",
         inference_embeddings_model="test-embeddings-model",
+        inference_embedding_num_threads=8,
         inference_connect_timeout_ms=2000,
         inference_read_timeout_ms=120000,
         inference_write_timeout_ms=10000,
@@ -47,12 +49,45 @@ def make_settings() -> Settings:
         playwright_pool_timeout_ms=2000,
         playwright_max_retries=1,
         playwright_retry_backoff_ms=250,
+        postgres_host="postgres.test",
+        postgres_port=5432,
+        postgres_db="harness-test",
+        postgres_user="harness-test",
+        postgres_password="test-password",
+        postgres_sslmode="disable",
+        postgres_connect_timeout_ms=5000,
+        postgres_pool_min_size=1,
+        postgres_pool_max_size=2,
+        postgres_pool_timeout_ms=5000,
+        postgres_application_name="agent-harness-test",
+        qdrant_base_url="http://qdrant.test",
+        qdrant_api_key="test-qdrant-key",
+        qdrant_collection="harness_test",
+        qdrant_distance="Cosine",
+        qdrant_connect_timeout_ms=2000,
+        qdrant_read_timeout_ms=15000,
+        qdrant_write_timeout_ms=10000,
+        qdrant_pool_timeout_ms=2000,
+        qdrant_max_retries=0,
+        qdrant_retry_backoff_ms=0,
     )
+
+
+class MemoryCheckpointerResources:
+    def __init__(self):
+        self.saver = InMemorySaver()
+
+    async def aclose(self):
+        return None
+
+
+async def memory_checkpointer_factory(settings):
+    return MemoryCheckpointerResources()
 
 
 @pytest.fixture
 def client():
-    with TestClient(create_app(make_settings())) as test_client:
+    with TestClient(create_app(make_settings(), checkpointer_factory=memory_checkpointer_factory)) as test_client:
         yield test_client
 
 
@@ -66,6 +101,8 @@ def test_health_and_ready(client):
     assert ready.json()["search_adapter"] == "configured_not_probed"
     assert ready.json()["scraper_adapter"] == "configured_not_probed"
     assert ready.json()["browser_adapter"] == "configured_not_probed"
+    assert ready.json()["postgres_checkpointer"] == "configured"
+    assert ready.json()["vector_adapter"] == "configured_not_probed"
 
 
 def test_agent_invoke_and_correlation_id(client):
@@ -78,6 +115,7 @@ def test_agent_invoke_and_correlation_id(client):
     assert response.headers["X-Correlation-ID"] == "phase0-test-0001"
     payload = response.json()
     assert payload["correlation_id"] == "phase0-test-0001"
+    assert len(payload["thread_id"]) == 36
     assert payload["steps_used"] == 2
     assert payload["tools_used"] == []
     assert "verify graph" in payload["output"]

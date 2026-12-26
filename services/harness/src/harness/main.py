@@ -10,22 +10,27 @@ from harness.api.middleware import CorrelationIdMiddleware
 from harness.api.routes import router
 from harness.config import Settings, load_settings
 from harness.logging import configure_logging
+from harness.persistence.postgres import open_postgres_checkpointer
 
 
-def create_app(settings: Settings) -> FastAPI:
+def create_app(settings: Settings, checkpointer_factory=open_postgres_checkpointer) -> FastAPI:
     configure_logging(settings.harness_log_level)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         adapters = build_live_adapters(settings)
+        checkpointer_resources = await checkpointer_factory(settings)
+        app.state.checkpointer = checkpointer_resources.saver
         app.state.inference_adapter = adapters.inference
         app.state.search_adapter = adapters.search
         app.state.scraper_adapter = adapters.scraper
         app.state.browser_adapter = adapters.browser
+        app.state.vector_adapter = adapters.vector
         try:
             yield
         finally:
             await adapters.aclose()
+            await checkpointer_resources.aclose()
 
     app = FastAPI(
         title="AI agent harness",

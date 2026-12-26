@@ -1,0 +1,58 @@
+services:
+  qdrant:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        QDRANT_UPSTREAM_IMAGE: ${QDRANT_UPSTREAM_IMAGE:?Set QDRANT_UPSTREAM_IMAGE in .env}
+    image: ${QDRANT_IMAGE:?Set QDRANT_IMAGE in .env}
+    container_name: ${QDRANT_CONTAINER_NAME:?Set QDRANT_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    user: ${QDRANT_RUN_USER:?Set QDRANT_RUN_USER in .env}
+    cpus: ${QDRANT_CPUS:?Set QDRANT_CPUS in .env}
+    mem_limit: ${QDRANT_MEMORY:?Set QDRANT_MEMORY in .env}
+    pids_limit: ${QDRANT_PIDS_LIMIT:?Set QDRANT_PIDS_LIMIT in .env}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=${QDRANT_TMP_SIZE:?Set QDRANT_TMP_SIZE in .env},mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?Set QDRANT_API_KEY in .env}
+      QDRANT__SERVICE__HTTP_PORT: ${QDRANT_HTTP_PORT:?Set QDRANT_HTTP_PORT in .env}
+      QDRANT__SERVICE__MAX_WORKERS: ${QDRANT_MAX_WORKERS:?Set QDRANT_MAX_WORKERS in .env}
+      QDRANT__SERVICE__ENABLE_CORS: ${QDRANT_ENABLE_CORS:?Set QDRANT_ENABLE_CORS in .env}
+      QDRANT__STORAGE__STORAGE_PATH: ${QDRANT_STORAGE_PATH:?Set QDRANT_STORAGE_PATH in .env}
+      QDRANT__STORAGE__SNAPSHOTS_PATH: ${QDRANT_SNAPSHOTS_PATH:?Set QDRANT_SNAPSHOTS_PATH in .env}
+      QDRANT__STORAGE__PERFORMANCE__MAX_SEARCH_THREADS: ${QDRANT_MAX_SEARCH_THREADS:?Set QDRANT_MAX_SEARCH_THREADS in .env}
+      QDRANT__LOG_LEVEL: ${QDRANT_LOG_LEVEL:?Set QDRANT_LOG_LEVEL in .env}
+      QDRANT__TELEMETRY_DISABLED: ${QDRANT_TELEMETRY_DISABLED:?Set QDRANT_TELEMETRY_DISABLED in .env}
+      QDRANT_INIT_FILE_PATH: ${QDRANT_INIT_FILE_PATH:?Set QDRANT_INIT_FILE_PATH in .env}
+    volumes:
+      - type: volume
+        source: qdrant-data
+        target: /qdrant/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "bash -c 'exec 3<>/dev/tcp/127.0.0.1/$${QDRANT__SERVICE__HTTP_PORT} && printf \"GET /healthz HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && case \"$$status\" in HTTP/1.*\\ 200*) exit 0;; *) exit 1;; esac'"
+      interval: ${QDRANT_HEALTHCHECK_INTERVAL:?Set QDRANT_HEALTHCHECK_INTERVAL in .env}
+      timeout: ${QDRANT_HEALTHCHECK_TIMEOUT:?Set QDRANT_HEALTHCHECK_TIMEOUT in .env}
+      retries: ${QDRANT_HEALTHCHECK_RETRIES:?Set QDRANT_HEALTHCHECK_RETRIES in .env}
+      start_period: ${QDRANT_HEALTHCHECK_START_PERIOD:?Set QDRANT_HEALTHCHECK_START_PERIOD in .env}
+    networks:
+      state:
+        aliases:
+          - ${QDRANT_NETWORK_ALIAS:?Set QDRANT_NETWORK_ALIAS in .env}
+
+volumes:
+  qdrant-data:
+    name: ${QDRANT_VOLUME_NAME:?Set QDRANT_VOLUME_NAME in .env}
+
+networks:
+  state:
+    external: true
+    name: ${NETWORK_STATE:?Set NETWORK_STATE in .env}

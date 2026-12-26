@@ -34,12 +34,14 @@ def _bounded(message: object, limit: int = 700) -> str:
     return text[:limit]
 
 
-def _trace(state: SmokeGraphState, node: str, status: Literal["completed", "failed"], detail: str) -> list[SmokeStepTrace]:
-    return [*state.get("step_trace", []), SmokeStepTrace(node=node, status=status, detail=detail)]
+def _trace(state: SmokeGraphState, node: str, status: Literal["completed", "failed"], detail: str) -> list[dict[str, object]]:
+    step = SmokeStepTrace(node=node, status=status, detail=detail)
+    return [*state.get("step_trace", []), step.model_dump(mode="json")]
 
 
-def _with_error(state: SmokeGraphState, node: str, message: object, *, recoverable: bool) -> list[SmokeError]:
-    return [*state.get("errors", []), SmokeError(node=node, message=_bounded(message), recoverable=recoverable)]
+def _with_error(state: SmokeGraphState, node: str, message: object, *, recoverable: bool) -> list[dict[str, object]]:
+    error = SmokeError(node=node, message=_bounded(message), recoverable=recoverable)
+    return [*state.get("errors", []), error.model_dump(mode="json")]
 
 
 def _budget_exhausted_result(state: SmokeGraphState, node: str, exc: BudgetExceeded) -> NodeResult:
@@ -81,16 +83,16 @@ def make_search_node(budget: ExecutionBudget, adapter: SearchAdapter):
                 validate_egress_url(str(result.url))
             except EgressPolicyError as exc:
                 rejected += 1
-                errors.append(SmokeError(node=node, message=_bounded(f"result {result.position} rejected: {exc}"), recoverable=True))
+                errors.append(SmokeError(node=node, message=_bounded(f"result {result.position} rejected: {exc}"), recoverable=True).model_dump(mode="json"))
                 continue
             selected = result
             break
 
         if selected is None:
             reason = "search returned no results" if not results else "no search result URL passed egress policy"
-            errors.append(SmokeError(node=node, message=reason, recoverable=False))
+            errors.append(SmokeError(node=node, message=reason, recoverable=False).model_dump(mode="json"))
             return {
-                "search_results": results,
+                "search_results": [result.model_dump(mode="json") for result in results],
                 "selected_url": None,
                 "errors": errors,
                 "step_trace": _trace(state, node, "failed", reason),
@@ -98,8 +100,8 @@ def make_search_node(budget: ExecutionBudget, adapter: SearchAdapter):
 
         detail = f"selected result {selected.position} from {len(results)} results; rejected={rejected}"
         return {
-            "search_results": results,
-            "selected_url": selected.url,
+            "search_results": [result.model_dump(mode="json") for result in results],
+            "selected_url": str(selected.url),
             "errors": errors,
             "step_trace": _trace(state, node, "completed", detail),
         }
@@ -152,7 +154,7 @@ def make_extract_node(budget: ExecutionBudget, scraper: ScraperAdapter, browser:
                 "step_trace": _trace(state, node, "completed", f"scrape succeeded; chars={len(scrape_content)}"),
             }
 
-        errors.append(SmokeError(node=node, message=_bounded(scrape_failure), recoverable=True))
+        errors.append(SmokeError(node=node, message=_bounded(scrape_failure), recoverable=True).model_dump(mode="json"))
         browser_failure: str | None = None
         browser_content = ""
         try:
@@ -181,7 +183,7 @@ def make_extract_node(budget: ExecutionBudget, scraper: ScraperAdapter, browser:
                 "step_trace": _trace(state, node, "completed", f"scrape failed; browser succeeded; chars={len(browser_content)}"),
             }
 
-        errors.append(SmokeError(node=node, message=_bounded(browser_failure), recoverable=False))
+        errors.append(SmokeError(node=node, message=_bounded(browser_failure), recoverable=False).model_dump(mode="json"))
         return {
             "errors": errors,
             "step_trace": _trace(state, node, "failed", "scrape and browser extraction both failed"),

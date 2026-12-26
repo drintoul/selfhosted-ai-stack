@@ -6,25 +6,27 @@ import uuid
 
 from harness.adapters.live import LiveAdapters, build_live_adapters
 from harness.agents.smoke_graph import build_smoke_graph
-from harness.agents.smoke_state import SmokeGraphState, SmokeRunOutput
+from harness.agents.smoke_state import SmokeError, SmokeGraphState, SmokeRunOutput, SmokeStepTrace
 from harness.config import Settings, load_settings
 from harness.logging import correlation_id_context
+from harness.persistence.postgres import open_postgres_checkpointer
 from harness.policy.budgets import ExecutionBudget
 
 _SAFE_CORRELATION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$")
 
 
-def smoke_output_from_state(state: SmokeGraphState, budget: ExecutionBudget) -> SmokeRunOutput:
+def smoke_output_from_state(state: SmokeGraphState, budget: ExecutionBudget, thread_id: str) -> SmokeRunOutput:
     content = state.get("extracted_content") or ""
     return SmokeRunOutput(
         status=state.get("status") or "error",
         query=state["query"],
         correlation_id=state["correlation_id"],
+        thread_id=thread_id,
         selected_url=state.get("selected_url"),
         source_adapter=state.get("source_adapter"),
         synthesis=state.get("synthesis"),
-        errors=state.get("errors", []),
-        step_trace=state.get("step_trace", []),
+        errors=[SmokeError.model_validate(item) for item in state.get("errors", [])],
+        step_trace=[SmokeStepTrace.model_validate(item) for item in state.get("step_trace", [])],
         steps_used=budget.steps_used,
         search_result_count=len(state.get("search_results", [])),
         extracted_content_chars=len(content),
@@ -32,7 +34,7 @@ def smoke_output_from_state(state: SmokeGraphState, budget: ExecutionBudget) -> 
     )
 
 
-async def run_smoke(*, query: str, correlation_id: str, settings: Settings, adapters: LiveAdapters) -> SmokeRunOutput:
+async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings: Settings, adapters: LiveAdapters, checkpointer=None) -> SmokeRunOutput:
     budget = ExecutionBudget(
         max_steps=settings.policy_max_steps,
         wall_clock_timeout_ms=settings.policy_wall_clock_timeout_ms,
@@ -44,6 +46,7 @@ async def run_smoke(*, query: str, correlation_id: str, settings: Settings, adap
         scraper_adapter=adapters.scraper,
         browser_adapter=adapters.browser,
         inference_adapter=adapters.inference,
+        checkpointer=checkpointer,
     )
     initial_state: SmokeGraphState = {
         "query": query,
@@ -57,8 +60,8 @@ async def run_smoke(*, query: str, correlation_id: str, settings: Settings, adap
         "step_trace": [],
         "status": None,
     }
-    result = await graph.ainvoke(initial_state)
-    return smoke_output_from_state(result, budget)
+    result = await graph.ainvoke(initial_state, config={"configurable": {"thread_id": thread_id}})
+    return smoke_output_from_state(result, budget, thread_id)
 
 
 def _correlation_id(value: str) -> str:
@@ -77,19 +80,30 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run the deterministic harness search/extract/synthesize smoke graph.")
     parser.add_argument("--query", required=True, type=_query)
     parser.add_argument("--correlation-id", type=_correlation_id, default=None)
+    parser.add_argument("--thread-id", type=_correlation_id, default=None)
     return parser.parse_args(argv)
 
 
 async def _amain(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     correlation_id = args.correlation_id or str(uuid.uuid4())
+    thread_id = args.thread_id or str(uuid.uuid4())
     correlation_id_context.set(correlation_id)
     settings = load_settings()
     adapters = build_live_adapters(settings)
+    checkpointer_resources = await open_postgres_checkpointer(settings)
     try:
-        output = await run_smoke(query=args.query, correlation_id=correlation_id, settings=settings, adapters=adapters)
+        output = await run_smoke(
+            query=args.query,
+            correlation_id=correlation_id,
+            thread_id=thread_id,
+            settings=settings,
+            adapters=adapters,
+            checkpointer=checkpointer_resources.saver,
+        )
     finally:
         await adapters.aclose()
+        await checkpointer_resources.aclose()
     print(output.model_dump_json(indent=2))
     return 0 if output.status == "ok" else 2
 

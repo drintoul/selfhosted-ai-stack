@@ -22,6 +22,7 @@ def make_adapter(handler, *, max_retries=0):
     adapter = OllamaInferenceAdapter(
         base_url="http://ollama.test",
         role_models=ROLE_MODELS,
+        embedding_num_threads=8,
         timeout=httpx.Timeout(1.0),
         max_retries=max_retries,
         retry_backoff_ms=0,
@@ -122,6 +123,7 @@ def test_embed_posts_inputs_and_parses_embeddings():
     assert json.loads(seen[0].content) == {
         "model": "test-embeddings-model",
         "input": ["first", "second"],
+        "options": {"num_thread": 8},
     }
 
 
@@ -249,6 +251,7 @@ def test_incomplete_role_mapping_is_rejected():
         OllamaInferenceAdapter(
             base_url="http://ollama.test",
             role_models={ModelRole.ROUTER: "test-router-model"},
+            embedding_num_threads=8,
             timeout=httpx.Timeout(1.0),
             max_retries=0,
             retry_backoff_ms=0,

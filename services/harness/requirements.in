@@ -5,3 +5,6 @@ pydantic-settings
 langchain
 langgraph
 httpx
+langgraph-checkpoint-postgres==3.2.1
+psycopg==3.3.10
+psycopg-binary==3.3.10

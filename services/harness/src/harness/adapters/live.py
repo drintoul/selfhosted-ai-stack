@@ -5,6 +5,7 @@ import httpx
 from harness.adapters.firecrawl import FirecrawlScraperAdapter
 from harness.adapters.ollama import OllamaInferenceAdapter
 from harness.adapters.playwright import PlaywrightBrowserAdapter
+from harness.adapters.qdrant import QdrantVectorAdapter
 from harness.adapters.searxng import SearxngSearchAdapter
 from harness.config import Settings
 from harness.contracts.v1.inference import ModelRole
@@ -16,12 +17,14 @@ class LiveAdapters:
     search: SearxngSearchAdapter
     scraper: FirecrawlScraperAdapter
     browser: PlaywrightBrowserAdapter
+    vector: QdrantVectorAdapter
 
     async def aclose(self) -> None:
         await self.inference.aclose()
         await self.search.aclose()
         await self.scraper.aclose()
         await self.browser.aclose()
+        await self.vector.aclose()
 
 
 def build_live_adapters(settings: Settings) -> LiveAdapters:
@@ -38,6 +41,7 @@ def build_live_adapters(settings: Settings) -> LiveAdapters:
             ModelRole.SYNTHESIZER: settings.inference_synthesizer_model,
             ModelRole.EMBEDDINGS: settings.inference_embeddings_model,
         },
+        embedding_num_threads=settings.inference_embedding_num_threads,
         timeout=inference_timeout,
         max_retries=settings.inference_max_retries,
         retry_backoff_ms=settings.inference_retry_backoff_ms,
@@ -88,9 +92,29 @@ def build_live_adapters(settings: Settings) -> LiveAdapters:
         correlation_id_header=settings.harness_correlation_id_header,
     )
 
+
+    qdrant_timeout = httpx.Timeout(
+        connect=settings.qdrant_connect_timeout_ms / 1000,
+        read=settings.qdrant_read_timeout_ms / 1000,
+        write=settings.qdrant_write_timeout_ms / 1000,
+        pool=settings.qdrant_pool_timeout_ms / 1000,
+    )
+    vector_adapter = QdrantVectorAdapter(
+        base_url=settings.qdrant_base_url,
+        api_key=settings.qdrant_api_key,
+        collection=settings.qdrant_collection,
+        distance=settings.qdrant_distance,
+        inference_adapter=inference_adapter,
+        timeout=qdrant_timeout,
+        max_retries=settings.qdrant_max_retries,
+        retry_backoff_ms=settings.qdrant_retry_backoff_ms,
+        correlation_id_header=settings.harness_correlation_id_header,
+    )
+
     return LiveAdapters(
         inference=inference_adapter,
         search=search_adapter,
         scraper=scraper_adapter,
         browser=browser_adapter,
+        vector=vector_adapter,
     )

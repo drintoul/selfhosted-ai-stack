@@ -1,8 +1,6 @@
-from typing import Literal, Required, TypedDict
+from typing import Any, Literal, Required, TypedDict
 
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field
-
-from harness.contracts.v1.search import SearchResult
 
 
 class ContractModel(BaseModel):
@@ -22,15 +20,23 @@ class SmokeStepTrace(ContractModel):
 
 
 class SmokeGraphState(TypedDict, total=False):
+    """Serializable smoke graph state.
+
+    Nested values are plain JSON-compatible dictionaries/strings rather than
+    project-specific Pydantic objects. This allows the PostgreSQL checkpointer
+    to use strict msgpack deserialization without reconstructing arbitrary
+    project classes.
+    """
+
     query: Required[str]
     correlation_id: Required[str]
-    search_results: list[SearchResult]
-    selected_url: AnyHttpUrl | None
+    search_results: list[dict[str, Any]]
+    selected_url: str | None
     extracted_content: str | None
     source_adapter: Literal["scrape", "browser"] | None
     synthesis: str | None
-    errors: list[SmokeError]
-    step_trace: list[SmokeStepTrace]
+    errors: list[dict[str, Any]]
+    step_trace: list[dict[str, Any]]
     status: Literal["ok", "error"] | None
 
 
@@ -38,6 +44,7 @@ class SmokeRunOutput(ContractModel):
     status: Literal["ok", "error"]
     query: str = Field(min_length=1, max_length=512)
     correlation_id: str = Field(min_length=1, max_length=128)
+    thread_id: str = Field(min_length=1, max_length=128)
     selected_url: AnyHttpUrl | None
     source_adapter: Literal["scrape", "browser"] | None
     synthesis: str | None = Field(default=None, max_length=65536)

@@ -107,7 +107,7 @@ def run_graph(search=None, scraper=None, browser=None, inference=None):
 
 
 def trace_nodes(result):
-    return [step.node for step in result["step_trace"]]
+    return [step["node"] for step in result["step_trace"]]
 
 
 def test_happy_path_search_scrape_inference_success():
@@ -132,7 +132,7 @@ def test_scrape_failure_falls_back_to_browser_and_preserves_correlation():
     assert result["status"] == "ok"
     assert result["source_adapter"] == "browser"
     assert result["extracted_content"] == "Rendered source content."
-    assert any(error.recoverable and "scrape" in error.message for error in result["errors"])
+    assert any(error["recoverable"] and "scrape" in error["message"] for error in result["errors"])
     assert len(browser.requests) == 1
     seen = [search.requests[0].correlation_id, scraper.requests[0].correlation_id, browser.requests[0].correlation_id, inference.requests[0].correlation_id]
     assert seen == [CID, CID, CID, CID]
@@ -154,7 +154,7 @@ def test_empty_search_routes_to_terminal_error_without_downstream_calls():
     assert result["synthesis"] is None
     assert trace_nodes(result) == ["search_node", "error_node"]
     assert scraper.requests == browser.requests == inference.requests == []
-    assert any(error.node == "search_node" and not error.recoverable for error in result["errors"])
+    assert any(error["node"] == "search_node" and not error["recoverable"] for error in result["errors"])
 
 
 def test_ssrf_blocked_search_results_are_independently_rejected():
@@ -167,7 +167,7 @@ def test_ssrf_blocked_search_results_are_independently_rejected():
     assert result["status"] == "error"
     assert result["selected_url"] is None
     assert len(result["search_results"]) == 3
-    assert sum(1 for error in result["errors"] if error.recoverable) == 3
+    assert sum(1 for error in result["errors"] if error["recoverable"]) == 3
     assert scraper.requests == browser.requests == inference.requests == []
 
 
@@ -187,12 +187,12 @@ def test_inference_failure_routes_to_terminal_error():
     assert result["synthesis"] is None
     assert len(inference.requests) == 1
     assert trace_nodes(result) == ["search_node", "extract_node", "synthesize_node", "error_node"]
-    assert any(error.node == "synthesize_node" and not error.recoverable for error in result["errors"])
+    assert any(error["node"] == "synthesize_node" and not error["recoverable"] for error in result["errors"])
 
 
 def test_structured_output_contains_required_smoke_fields():
     result, budget, *_ = run_graph()
-    output = smoke_output_from_state(result, budget)
+    output = smoke_output_from_state(result, budget, "thread-test-0001")
     payload = output.model_dump(mode="json")
     assert payload["status"] == "ok"
     assert payload["correlation_id"] == CID
@@ -215,4 +215,4 @@ def test_step_budget_exhaustion_routes_to_terminal_error_without_crashing():
     assert result["status"] == "error"
     assert inference.requests == []
     assert trace_nodes(result) == ["search_node", "extract_node", "error_node"]
-    assert any("budget exhausted" in error.message for error in result["errors"])
+    assert any("budget exhausted" in error["message"] for error in result["errors"])

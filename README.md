@@ -1,8 +1,8 @@
 # Self-hosted AI agent stack
 
-This repository is an early, security-first implementation of a self-hosted AI agent stack. It currently provides segmented Docker networks, a thin Python 3.12 agent harness using FastAPI, LangChain, and LangGraph, independent Ollama inference, independent internal SearXNG metasearch, internal Firecrawl extraction, internal Playwright rendering, live harness adapters for inference/search/scrape/browser rendering, and a deterministic in-memory smoke graph that chains search, extraction, rendering fallback, and synthesis.
+This repository is an early, security-first implementation of a self-hosted AI agent stack. It currently provides segmented Docker networks, a thin Python 3.12 agent harness using FastAPI, LangChain, and LangGraph, independent Ollama inference, independent internal SearXNG metasearch, internal Firecrawl extraction, internal Playwright rendering, live harness adapters for inference/search/scrape/browser rendering, PostgreSQL checkpointing, Qdrant vector storage, and a deterministic checkpointed smoke graph that chains search, extraction, rendering fallback, and synthesis.
 
-It is not yet a complete agent product. UI, gateway, MCP integration, browser sessions/actions, persistent state services, service-to-service authorization, and production-grade egress controls remain roadmap work.
+It is not yet a complete agent product. UI, gateway, MCP integration, browser sessions/actions, audit-event writes, service-to-service authorization, and production-grade egress controls remain roadmap work.
 
 
 ## Implementation status and roadmap
@@ -17,7 +17,7 @@ It is not yet a complete agent product. UI, gateway, MCP integration, browser se
 | Browser automation / Playwright | Partially implemented | Internal Playwright rendering service and live browser render adapter exist. The deterministic smoke graph uses rendering as an explicit extraction fallback. Remaining: production graph escalation policy, browser sessions, and controlled click/type actions. |
 | Gateway and UI | Planned | No operator UI or ingress gateway yet; the harness intentionally has no published host port. |
 | MCP integration | Planned | No MCP server or tool bridge yet. |
-| Persistent state | Planned | The isolated `state` network exists, but Postgres, Redis, checkpointing, memory, and artifact storage services are not implemented. |
+| Persistent state | Partially implemented | PostgreSQL durable LangGraph checkpoints and Qdrant vector storage run on the isolated `state` network. The harness wires a PostgreSQL checkpointer and a minimal typed Qdrant adapter. Redis is intentionally omitted because there is no current queue/cache/coordination consumer. Remaining: audit-event writes, backup/restore, retention, memory lifecycle, and least-privilege database roles. |
 | Zero-trust controls | Partially implemented | Containers are hardened, networks segmented, configuration is strict, tool use is default-deny, and basic SSRF policy exists. Remaining: authenticated service-to-service access, route allowlists, DNS-resolution validation and connection pinning, controlled outbound proxying, and egress filtering. |
 | Observability and operations | Partially implemented | Health/readiness endpoints, correlation IDs, pinned dependencies, and repeatable tests exist. Remaining: centralized logs, metrics, tracing, alerting, backup/restore, upgrade automation, and release/versioning policy. |
 
@@ -30,6 +30,8 @@ services/ollama/       Independent Ollama inference service and local model data
 services/searxng/      Independent internal SearXNG metasearch service
 services/firecrawl/    Locally built internal Firecrawl Local extraction service
 services/playwright/   Internal Playwright page-rendering service
+services/postgres/     Internal PostgreSQL checkpoint/state database
+services/qdrant/       Internal non-root Qdrant vector database
 ```
 
 ## Architecture
@@ -47,7 +49,8 @@ flowchart TB
     firecrawl["Firecrawl Local"]
     playwright["Playwright renderer"]
     tools["Future browser tools"]
-    state["Future state services"]
+    postgres["PostgreSQL<br/>checkpoints"]
+    qdrant["Qdrant<br/>vectors"]
     internet([Internet])
 
     client -.-> ui
@@ -57,7 +60,8 @@ flowchart TB
     harness -->|web_egress · internal alias| firecrawl
     harness -->|web_egress · internal alias| playwright
     harness -.->|web_egress · future| tools
-    harness -->|state · internal| state
+    harness -->|state · internal| postgres
+    harness -->|state · internal| qdrant
     searxng --> internet
     firecrawl --> internet
     playwright --> internet
@@ -65,7 +69,8 @@ flowchart TB
     classDef active fill:#bbf7d0,stroke:#047857,color:#111827;
     classDef planned fill:#f3f4f6,stroke:#6b7280,color:#111827,stroke-dasharray:5 5;
     class harness,ollama,searxng,firecrawl,playwright active;
-    class ui,tools,state planned;
+    class postgres,qdrant active;
+    class ui,tools planned;
 ```
 
 ### Docker network trust zones
@@ -87,7 +92,8 @@ flowchart TB
     searxng["SearXNG"]
     firecrawl["Firecrawl Local"]
     playwright["Playwright renderer"]
-    state_services["Future state services"]
+    postgres["PostgreSQL"]
+    qdrant["Qdrant"]
     internet([Public Internet])
 
     harness --- ingress_net
@@ -100,7 +106,8 @@ flowchart TB
     searxng --- egress_net
     firecrawl --- egress_net
     playwright --- egress_net
-    state_services -.->|planned member| state_net
+    postgres --- state_net
+    qdrant --- state_net
 
     egress_net -->|NAT / public egress| internet
 
@@ -114,7 +121,8 @@ flowchart TB
     class ingress_net,inference_net,state_net internal;
     class egress_net egress;
     class ollama,searxng,firecrawl,playwright active;
-    class ui,state_services planned;
+    class postgres,qdrant active;
+    class ui planned;
 ```
 
 ### Network matrix
@@ -124,7 +132,7 @@ flowchart TB
 | `ingress` | internal bridge | harness | No | Future UI/gateway-to-harness traffic only |
 | `inference` | internal bridge | harness, Ollama | No | Harness-to-Ollama traffic only |
 | `web_egress` | bridge | harness, SearXNG, Firecrawl, Playwright | Yes | Internal search, extraction, rendering, and future browser-tool traffic |
-| `state` | internal bridge | harness | No | Future Postgres/Redis traffic only |
+| `state` | internal bridge | harness, PostgreSQL, Qdrant | No | Checkpoint, future audit, and vector-storage traffic only |
 
 The harness itself never publishes a host port. Future external access should enter through an approved UI/gateway boundary rather than publishing the harness directly.
 
@@ -244,11 +252,38 @@ The Playwright service renders individual pages for JavaScript escalation. It pu
 
 The harness implements live Firecrawl scrape/crawl and Playwright render adapters with strict configuration, timeouts, bounded retries, correlation headers, typed contracts, and URL validation. They are invoked by the deterministic smoke graph, but not by the minimal `/v1/agent/invoke` LangGraph path.
 
+## PostgreSQL and Qdrant state services
+
+```bash
+cd services/postgres
+cp .env.example .env
+chmod 600 .env
+# Replace POSTGRES_PASSWORD with a long random value, then copy the same
+# database/user/password values to ../harness/.env
+docker compose up -d
+
+cd ../qdrant
+cp .env.example .env
+chmod 600 .env
+# Replace QDRANT_API_KEY with a long random value, then copy the same
+# value to QDRANT_API_KEY in ../harness/.env
+docker compose up -d --build
+```
+
+PostgreSQL stores durable LangGraph checkpoints and is reserved for future audit records. Qdrant stores embedding vectors for retrieval/RAG. Both attach only to the internal `state` network, publish no host ports, use named persistent volumes, drop all capabilities, run with `no-new-privileges`, and have explicit resource and healthcheck limits.
+
+PostgreSQL runs as the image's `postgres` user. Qdrant uses a small locally built derivative of the pinned upstream image so it can run as a dedicated non-root `qdrant` user with a read-only root filesystem. Qdrant API-key authentication is enabled, telemetry and CORS are disabled, and the harness uses the REST API.
+
+Redis is intentionally not deployed in this phase. LangGraph checkpointing uses PostgreSQL directly, Qdrant provides its own durable storage, and no service currently requires a shared cache, queue, lock, or transient coordination primitive.
+
+Checkpoint data can contain user prompts, selected URLs, extracted web content, synthesis output, errors, and step traces. Treat the PostgreSQL volume as sensitive data. Qdrant payloads can likewise contain embedded source text and caller metadata.
+
+
 ## Harness
 
 ### Current LangGraph flow
 
-The compiled invocation graph is intentionally minimal at this stage. It enforces the execution budget and requested-tool policy, then returns a deterministic response without invoking any external adapter. Ollama, SearXNG, Firecrawl, and Playwright adapters are configured at the application boundary and are exercised by the separate smoke graph below, but they are not yet nodes in this invocation graph or authorized production graph tools.
+The compiled invocation graph is intentionally minimal at this stage. It enforces the execution budget and requested-tool policy, then returns a deterministic response without invoking any external adapter. Invocations are checkpointed in PostgreSQL using a strict thread ID. Ollama, SearXNG, Firecrawl, and Playwright adapters are configured at the application boundary and are exercised by the separate smoke graph below, but they are not yet nodes in this invocation graph or authorized production graph tools.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "16px"}}}%%
@@ -292,7 +327,7 @@ The test runner builds a separate test image and executes pytest with container 
 
 ### Deterministic smoke graph
 
-The harness also contains an operator-triggered, in-memory smoke graph that verifies the live adapter chain end to end. It is deliberately separate from the minimal `/v1/agent/invoke` path and does not use a persistence checkpointer.
+The harness also contains an operator-triggered smoke graph that verifies the live adapter chain end to end. It is deliberately separate from the minimal `/v1/agent/invoke` path. Smoke execution is checkpointed in PostgreSQL; nested state is stored as JSON-compatible primitives so strict checkpoint deserialization does not reconstruct arbitrary project classes.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "16px"}}}%%
@@ -328,10 +363,11 @@ Run it against the live internal services after the harness container is running
 ```bash
 docker exec agent-harness python -m harness.smoke \
   --query "distributed search engine" \
-  --correlation-id live-smoke-validation
+  --correlation-id live-smoke-validation \
+  --thread-id live-smoke-thread-001
 ```
 
-The command prints structured JSON containing the terminal status, correlation ID, selected URL, source adapter (`scrape` or `browser`), synthesis, errors, step trace, and extracted-content metadata. It exits nonzero when the graph reaches the explicit terminal error state. The synthesizer model is selected only through `INFERENCE_SYNTHESIZER_MODEL`; the graph contains no hardcoded model names.
+The command prints structured JSON containing the terminal status, correlation ID, checkpoint thread ID, selected URL, source adapter (`scrape` or `browser`), synthesis, errors, step trace, and extracted-content metadata. Omitting `--thread-id` generates a fresh UUID thread; supplying the same thread ID intentionally continues that checkpointed thread. It exits nonzero when the graph reaches the explicit terminal error state. The synthesizer model is selected only through `INFERENCE_SYNTHESIZER_MODEL`; the graph contains no hardcoded model names.
 
 ## Harness API
 
@@ -339,10 +375,14 @@ The command prints structured JSON containing the terminal status, correlation I
 - `GET /readyz` — configuration, policy, graph compilation, and adapter-configuration readiness
 - `POST /v1/agent/invoke` — minimal LangGraph invocation with budget and tool-policy enforcement
 
-Requests may supply a strict `X-Correlation-ID`; malformed or missing values are replaced with a generated UUID. Responses return the effective correlation ID.
+Requests may supply a strict `X-Correlation-ID`; malformed or missing values are replaced with a generated UUID. Responses return the effective correlation ID and checkpoint `thread_id`. `/v1/agent/invoke` accepts an optional validated `thread_id`; when omitted, a fresh UUID thread is generated so repeated use of one correlation ID cannot accidentally merge independent conversations.
+
+The minimal vector adapter embeds text through the existing `INFERENCE_EMBEDDINGS_MODEL` role, infers vector dimensions from the embedding response, creates or validates the configured Qdrant collection, upserts UUID-keyed documents, and searches with typed normalization. It does not hardcode an embedding model or vector dimension. Embedding requests pass a bounded Ollama `num_thread` value from required `INFERENCE_EMBEDDING_NUM_THREADS`; keep it aligned with the Ollama container CPU budget because the current Ollama/llama.cpp runtime otherwise sizes embedding workers from the much larger host CPU count.
 
 ## Security boundary notes
 
 Docker networks provide segmentation by membership, not complete zero-trust enforcement. Any member of a network can reach other members of that network, and the harness is intentionally multi-homed. Because the harness joins `web_egress` so it can reach SearXNG, Firecrawl, and Playwright, it technically has outbound network capability even though the current minimal `/v1/agent/invoke` path does not yet invoke these adapters. Roadmap work should add authenticated service-to-service access, route allowlists, egress filtering, and a controlled outbound proxy.
+
+PostgreSQL and Qdrant listeners are confined to the internal `state` network and have no host port publication. Their internal transports are plaintext: PostgreSQL uses SCRAM authentication and Qdrant uses an API key, but neither yet provides transport confidentiality or cryptographic service identity inside the network. TLS and stronger service identity remain roadmap work.
 
 The deterministic SSRF module currently validates URL syntax and IP literals without resolving DNS. The live adapters validate target, redirected, and result URLs before use or return, while Firecrawl Local and the Playwright service add their own runtime network protections. The harness itself does not yet resolve every hostname, validate every resulting A/AAAA record, and connect only to a validated address; those controls remain necessary to reduce DNS-rebinding risk.

@@ -27,6 +27,7 @@ class OllamaInferenceAdapter(InferenceAdapter):
         *,
         base_url: str,
         role_models: Mapping[ModelRole, str],
+        embedding_num_threads: int,
         timeout: httpx.Timeout,
         max_retries: int,
         retry_backoff_ms: int,
@@ -43,8 +44,11 @@ class OllamaInferenceAdapter(InferenceAdapter):
             raise ValueError("max_retries must be non-negative")
         if retry_backoff_ms < 0:
             raise ValueError("retry_backoff_ms must be non-negative")
+        if not 1 <= embedding_num_threads <= 128:
+            raise ValueError("embedding_num_threads must be between 1 and 128")
 
         self.role_models = dict(role_models)
+        self.embedding_num_threads = embedding_num_threads
         self.max_retries = max_retries
         self.retry_backoff_ms = retry_backoff_ms
         self.correlation_id_header = correlation_id_header
@@ -159,6 +163,7 @@ class OllamaInferenceAdapter(InferenceAdapter):
         payload = {
             "model": self.role_models[ModelRole.EMBEDDINGS],
             "input": request.inputs,
+            "options": {"num_thread": self.embedding_num_threads},
         }
         data = await self._post_json("/api/embed", payload, correlation_id)
         embeddings = data.get("embeddings")

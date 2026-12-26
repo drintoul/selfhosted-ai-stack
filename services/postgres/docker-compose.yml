@@ -1,0 +1,55 @@
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE in .env}
+    container_name: ${POSTGRES_CONTAINER_NAME:?Set POSTGRES_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    user: ${POSTGRES_RUN_USER:?Set POSTGRES_RUN_USER in .env}
+    cpus: ${POSTGRES_CPUS:?Set POSTGRES_CPUS in .env}
+    mem_limit: ${POSTGRES_MEMORY:?Set POSTGRES_MEMORY in .env}
+    pids_limit: ${POSTGRES_PIDS_LIMIT:?Set POSTGRES_PIDS_LIMIT in .env}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=${POSTGRES_TMP_SIZE:?Set POSTGRES_TMP_SIZE in .env},mode=1777
+      - /var/run/postgresql:rw,nosuid,nodev,noexec,size=${POSTGRES_RUN_TMP_SIZE:?Set POSTGRES_RUN_TMP_SIZE in .env},mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_HOST_AUTH_METHOD: ${POSTGRES_HOST_AUTH_METHOD:?Set POSTGRES_HOST_AUTH_METHOD in .env}
+      PGDATA: ${POSTGRES_PGDATA:?Set POSTGRES_PGDATA in .env}
+    command:
+      - postgres
+      - -c
+      - max_connections=${POSTGRES_MAX_CONNECTIONS:?Set POSTGRES_MAX_CONNECTIONS in .env}
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:?Set POSTGRES_SHARED_BUFFERS in .env}
+    volumes:
+      - type: volume
+        source: postgres-data
+        target: /var/lib/postgresql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" --timeout=2"
+      interval: ${POSTGRES_HEALTHCHECK_INTERVAL:?Set POSTGRES_HEALTHCHECK_INTERVAL in .env}
+      timeout: ${POSTGRES_HEALTHCHECK_TIMEOUT:?Set POSTGRES_HEALTHCHECK_TIMEOUT in .env}
+      retries: ${POSTGRES_HEALTHCHECK_RETRIES:?Set POSTGRES_HEALTHCHECK_RETRIES in .env}
+      start_period: ${POSTGRES_HEALTHCHECK_START_PERIOD:?Set POSTGRES_HEALTHCHECK_START_PERIOD in .env}
+    networks:
+      state:
+        aliases:
+          - ${POSTGRES_NETWORK_ALIAS:?Set POSTGRES_NETWORK_ALIAS in .env}
+
+volumes:
+  postgres-data:
+    name: ${POSTGRES_VOLUME_NAME:?Set POSTGRES_VOLUME_NAME in .env}
+
+networks:
+  state:
+    external: true
+    name: ${NETWORK_STATE:?Set NETWORK_STATE in .env}
