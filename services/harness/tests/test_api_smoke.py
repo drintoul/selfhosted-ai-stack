@@ -61,6 +61,7 @@ def test_health_and_ready(client):
     ready = client.get("/readyz")
     assert ready.status_code == 200
     assert ready.json()["graph"] == "compiled"
+    assert ready.json()["smoke_graph"] == "compiled"
     assert ready.json()["inference_adapter"] == "configured_not_probed"
     assert ready.json()["search_adapter"] == "configured_not_probed"
     assert ready.json()["scraper_adapter"] == "configured_not_probed"

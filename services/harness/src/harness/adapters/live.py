@@ -1,0 +1,96 @@
+from dataclasses import dataclass
+
+import httpx
+
+from harness.adapters.firecrawl import FirecrawlScraperAdapter
+from harness.adapters.ollama import OllamaInferenceAdapter
+from harness.adapters.playwright import PlaywrightBrowserAdapter
+from harness.adapters.searxng import SearxngSearchAdapter
+from harness.config import Settings
+from harness.contracts.v1.inference import ModelRole
+
+
+@dataclass
+class LiveAdapters:
+    inference: OllamaInferenceAdapter
+    search: SearxngSearchAdapter
+    scraper: FirecrawlScraperAdapter
+    browser: PlaywrightBrowserAdapter
+
+    async def aclose(self) -> None:
+        await self.inference.aclose()
+        await self.search.aclose()
+        await self.scraper.aclose()
+        await self.browser.aclose()
+
+
+def build_live_adapters(settings: Settings) -> LiveAdapters:
+    inference_timeout = httpx.Timeout(
+        connect=settings.inference_connect_timeout_ms / 1000,
+        read=settings.inference_read_timeout_ms / 1000,
+        write=settings.inference_write_timeout_ms / 1000,
+        pool=settings.inference_pool_timeout_ms / 1000,
+    )
+    inference_adapter = OllamaInferenceAdapter(
+        base_url=settings.inference_base_url,
+        role_models={
+            ModelRole.ROUTER: settings.inference_router_model,
+            ModelRole.SYNTHESIZER: settings.inference_synthesizer_model,
+            ModelRole.EMBEDDINGS: settings.inference_embeddings_model,
+        },
+        timeout=inference_timeout,
+        max_retries=settings.inference_max_retries,
+        retry_backoff_ms=settings.inference_retry_backoff_ms,
+        correlation_id_header=settings.harness_correlation_id_header,
+    )
+
+    search_timeout = httpx.Timeout(
+        connect=settings.searxng_connect_timeout_ms / 1000,
+        read=settings.searxng_read_timeout_ms / 1000,
+        write=settings.searxng_write_timeout_ms / 1000,
+        pool=settings.searxng_pool_timeout_ms / 1000,
+    )
+    search_adapter = SearxngSearchAdapter(
+        base_url=settings.searxng_base_url,
+        timeout=search_timeout,
+        max_retries=settings.searxng_max_retries,
+        retry_backoff_ms=settings.searxng_retry_backoff_ms,
+        correlation_id_header=settings.harness_correlation_id_header,
+    )
+
+    firecrawl_timeout = httpx.Timeout(
+        connect=settings.firecrawl_connect_timeout_ms / 1000,
+        read=settings.firecrawl_read_timeout_ms / 1000,
+        write=settings.firecrawl_write_timeout_ms / 1000,
+        pool=settings.firecrawl_pool_timeout_ms / 1000,
+    )
+    scraper_adapter = FirecrawlScraperAdapter(
+        base_url=settings.firecrawl_base_url,
+        token=settings.firecrawl_token,
+        timeout=firecrawl_timeout,
+        max_retries=settings.firecrawl_max_retries,
+        retry_backoff_ms=settings.firecrawl_retry_backoff_ms,
+        crawl_poll_interval_ms=settings.firecrawl_crawl_poll_interval_ms,
+        correlation_id_header=settings.harness_correlation_id_header,
+    )
+
+    playwright_timeout = httpx.Timeout(
+        connect=settings.playwright_connect_timeout_ms / 1000,
+        read=settings.playwright_read_timeout_ms / 1000,
+        write=settings.playwright_write_timeout_ms / 1000,
+        pool=settings.playwright_pool_timeout_ms / 1000,
+    )
+    browser_adapter = PlaywrightBrowserAdapter(
+        base_url=settings.playwright_base_url,
+        timeout=playwright_timeout,
+        max_retries=settings.playwright_max_retries,
+        retry_backoff_ms=settings.playwright_retry_backoff_ms,
+        correlation_id_header=settings.harness_correlation_id_header,
+    )
+
+    return LiveAdapters(
+        inference=inference_adapter,
+        search=search_adapter,
+        scraper=scraper_adapter,
+        browser=browser_adapter,
+    )

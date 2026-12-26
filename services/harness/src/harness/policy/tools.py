@@ -10,6 +10,11 @@ DEFAULT_TOOL_ALLOWLISTS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
         "input_policy": frozenset(),
         "finalize": frozenset(),
+        "search_node": frozenset({"search"}),
+        "extract_node": frozenset({"scrape", "browser"}),
+        "synthesize_node": frozenset({"inference"}),
+        "success_node": frozenset(),
+        "error_node": frozenset(),
     }
 )
 

@@ -79,6 +79,7 @@ def test_generate_posts_chat_request_with_role_model_and_correlation_header():
     payload = json.loads(outbound.content)
     assert payload["model"] == "test-router-model"
     assert payload["stream"] is False
+    assert payload["think"] is False
     assert payload["options"] == {"temperature": 0.25, "num_predict": 32}
     assert payload["messages"] == [{"role": "user", "content": "test prompt"}]
 

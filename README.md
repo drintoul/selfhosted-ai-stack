@@ -1,6 +1,6 @@
 # Self-hosted AI agent stack
 
-This repository is an early, security-first implementation of a self-hosted AI agent stack. It currently provides segmented Docker networks, a thin Python 3.12 agent harness using FastAPI, LangChain, and LangGraph, independent Ollama inference, independent internal SearXNG metasearch, internal Firecrawl extraction, internal Playwright rendering, and live harness adapters for inference, search, scrape, and browser rendering.
+This repository is an early, security-first implementation of a self-hosted AI agent stack. It currently provides segmented Docker networks, a thin Python 3.12 agent harness using FastAPI, LangChain, and LangGraph, independent Ollama inference, independent internal SearXNG metasearch, internal Firecrawl extraction, internal Playwright rendering, live harness adapters for inference/search/scrape/browser rendering, and a deterministic in-memory smoke graph that chains search, extraction, rendering fallback, and synthesis.
 
 It is not yet a complete agent product. UI, gateway, MCP integration, browser sessions/actions, persistent state services, service-to-service authorization, and production-grade egress controls remain roadmap work.
 
@@ -10,11 +10,11 @@ It is not yet a complete agent product. UI, gateway, MCP integration, browser se
 | Area | Status | Implemented / remaining |
 | --- | --- | --- |
 | Docker network segmentation | Implemented | External `ingress`, `inference`, `web_egress`, and `state` networks with bootstrap and audit scripts. Remaining: service-level authorization and stronger egress enforcement. |
-| Agent harness foundation | Implemented | FastAPI application, strict configuration, correlation IDs, execution budgets, default-deny tool policy, typed adapter contracts, minimal LangGraph invocation, and network-disabled tests. Remaining: real model/tool-using agent workflows. |
-| Local inference | Implemented | Independently deployed Ollama service, internal-only network attachment, local model bind mount, controlled model-pull workflow, and live harness inference adapter. Remaining: use inference from the graph. |
+| Agent harness foundation | Implemented | FastAPI application, strict configuration, correlation IDs, execution budgets, default-deny tool policy, typed adapter contracts, minimal LangGraph invocation, a deterministic search/extract/synthesize smoke graph, and network-disabled tests. Remaining: production planner and tool-using agent workflows. |
+| Local inference | Implemented | Independently deployed Ollama service, internal-only network attachment, local model bind mount, controlled model-pull workflow, and live harness inference adapter. The deterministic smoke graph uses the configured synthesizer role. Remaining: production planner/model routing workflows. |
 | Metasearch | Implemented | Independently deployed internal SearXNG service, JSON API configuration, no host port publication, and live harness search adapter with retries, timeouts, correlation headers, typed results, and result-url filtering. Remaining: expose search as an authorized graph tool. |
-| Web scraping / Firecrawl | Implemented | Firecrawl Local extraction service and live scraper adapter with bearer authentication, retries, typed output, crawl polling, and result-url filtering. Remaining: graph tool integration and full Firecrawl server features. |
-| Browser automation / Playwright | Partially implemented | Internal Playwright rendering service and live browser render adapter exist. Remaining: graph escalation, browser sessions, and controlled click/type actions. |
+| Web scraping / Firecrawl | Implemented | Firecrawl Local extraction service and live scraper adapter with bearer authentication, retries, typed output, crawl polling, and result-url filtering. The deterministic smoke graph invokes extraction. Remaining: production graph tool authorization and full Firecrawl server features. |
+| Browser automation / Playwright | Partially implemented | Internal Playwright rendering service and live browser render adapter exist. The deterministic smoke graph uses rendering as an explicit extraction fallback. Remaining: production graph escalation policy, browser sessions, and controlled click/type actions. |
 | Gateway and UI | Planned | No operator UI or ingress gateway yet; the harness intentionally has no published host port. |
 | MCP integration | Planned | No MCP server or tool bridge yet. |
 | Persistent state | Planned | The isolated `state` network exists, but Postgres, Redis, checkpointing, memory, and artifact storage services are not implemented. |
@@ -242,17 +242,17 @@ Firecrawl Local provides extraction, crawl, and map operations without Redis, Po
 
 The Playwright service renders individual pages for JavaScript escalation. It publishes no host port, blocks media where supported, bypasses the upstream `pnpm start` shim so Corepack does not download a package manager at container startup, and uses upstream DNS/redirect/subresource SSRF protections. It is render-only; browser sessions and click/type interactions remain roadmap work.
 
-The harness implements live Firecrawl scrape/crawl and Playwright render adapters with strict configuration, timeouts, bounded retries, correlation headers, typed contracts, and URL validation. Neither adapter is yet invoked by the minimal LangGraph path.
+The harness implements live Firecrawl scrape/crawl and Playwright render adapters with strict configuration, timeouts, bounded retries, correlation headers, typed contracts, and URL validation. They are invoked by the deterministic smoke graph, but not by the minimal `/v1/agent/invoke` LangGraph path.
 
 ## Harness
 
 ### Current LangGraph flow
 
-The compiled graph is intentionally minimal at this stage. It enforces the execution budget and requested-tool policy, then returns a deterministic response without invoking any external adapter. Ollama, SearXNG, Firecrawl, and Playwright adapters are configured at the application boundary but are not yet graph nodes or authorized graph tools.
+The compiled invocation graph is intentionally minimal at this stage. It enforces the execution budget and requested-tool policy, then returns a deterministic response without invoking any external adapter. Ollama, SearXNG, Firecrawl, and Playwright adapters are configured at the application boundary and are exercised by the separate smoke graph below, but they are not yet nodes in this invocation graph or authorized production graph tools.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "16px"}}}%%
-flowchart LR
+flowchart TB
     invoke([POST /v1/agent/invoke])
     input_policy["input_policy<br/>consume one budget step<br/>enforce requested-tool policy"]
     finalize["finalize<br/>consume one budget step<br/>return deterministic response"]
@@ -290,6 +290,49 @@ docker compose --profile test run --rm harness-test
 
 The test runner builds a separate test image and executes pytest with container networking disabled. No host Python installation, virtual environment, or package installation is required.
 
+### Deterministic smoke graph
+
+The harness also contains an operator-triggered, in-memory smoke graph that verifies the live adapter chain end to end. It is deliberately separate from the minimal `/v1/agent/invoke` path and does not use a persistence checkpointer.
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "16px"}}}%%
+flowchart TB
+    start([START])
+    search_node["search_node<br/>SearXNG search<br/>validate result URLs<br/>select top allowed URL"]
+    extract_node["extract_node<br/>try Firecrawl scrape<br/>fall back to Playwright render"]
+    synthesize_node["synthesize_node<br/>grounded summary<br/>configured synthesizer role"]
+    success_node["success_node"]
+    error_node["error_node"]
+    finish([END])
+
+    start --> search_node
+    search_node -->|safe URL selected| extract_node
+    search_node -->|no safe URL| error_node
+    extract_node -->|content extracted by scrape or browser| synthesize_node
+    extract_node -->|all extraction failed| error_node
+    synthesize_node -->|synthesis completed| success_node
+    synthesize_node -->|inference failed| error_node
+    success_node --> finish
+    error_node --> finish
+
+    classDef work fill:#fef3c7,stroke:#b45309,color:#111827;
+    classDef success fill:#bbf7d0,stroke:#047857,color:#111827;
+    classDef failure fill:#fecaca,stroke:#b91c1c,color:#111827;
+    class search_node,extract_node,synthesize_node work;
+    class start,success_node,finish success;
+    class error_node failure;
+```
+
+Run it against the live internal services after the harness container is running:
+
+```bash
+docker exec agent-harness python -m harness.smoke \
+  --query "distributed search engine" \
+  --correlation-id live-smoke-validation
+```
+
+The command prints structured JSON containing the terminal status, correlation ID, selected URL, source adapter (`scrape` or `browser`), synthesis, errors, step trace, and extracted-content metadata. It exits nonzero when the graph reaches the explicit terminal error state. The synthesizer model is selected only through `INFERENCE_SYNTHESIZER_MODEL`; the graph contains no hardcoded model names.
+
 ## Harness API
 
 - `GET /healthz` — process health
@@ -300,6 +343,6 @@ Requests may supply a strict `X-Correlation-ID`; malformed or missing values are
 
 ## Security boundary notes
 
-Docker networks provide segmentation by membership, not complete zero-trust enforcement. Any member of a network can reach other members of that network, and the harness is intentionally multi-homed. Because the harness joins `web_egress` so it can reach SearXNG, Firecrawl, and Playwright, it technically has outbound network capability even though the current minimal agent path does not yet invoke these adapters. Roadmap work should add authenticated service-to-service access, route allowlists, egress filtering, and a controlled outbound proxy.
+Docker networks provide segmentation by membership, not complete zero-trust enforcement. Any member of a network can reach other members of that network, and the harness is intentionally multi-homed. Because the harness joins `web_egress` so it can reach SearXNG, Firecrawl, and Playwright, it technically has outbound network capability even though the current minimal `/v1/agent/invoke` path does not yet invoke these adapters. Roadmap work should add authenticated service-to-service access, route allowlists, egress filtering, and a controlled outbound proxy.
 
 The deterministic SSRF module currently validates URL syntax and IP literals without resolving DNS. The live adapters validate target, redirected, and result URLs before use or return, while Firecrawl Local and the Playwright service add their own runtime network protections. The harness itself does not yet resolve every hostname, validate every resulting A/AAAA record, and connect only to a validated address; those controls remain necessary to reduce DNS-rebinding risk.

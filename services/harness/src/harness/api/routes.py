@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Request
 from langchain_core.messages import HumanMessage
 
 from harness.agents.graph import build_harness_graph
+from harness.agents.smoke_graph import build_smoke_graph
 from harness.agents.state import AgentInvokeRequest, AgentInvokeResponse
 from harness.logging import current_correlation_id
 from harness.policy.budgets import BudgetExceeded, ExecutionBudget
@@ -27,9 +28,17 @@ def readyz(request: Request) -> dict[str, object]:
         crawl_cap=settings.policy_crawl_cap,
     )
     build_harness_graph(probe_budget)
+    build_smoke_graph(
+        budget=probe_budget,
+        search_adapter=request.app.state.search_adapter,
+        scraper_adapter=request.app.state.scraper_adapter,
+        browser_adapter=request.app.state.browser_adapter,
+        inference_adapter=request.app.state.inference_adapter,
+    )
     return {
         "status": "ready",
         "graph": "compiled",
+        "smoke_graph": "compiled",
         "inference_adapter": "configured_not_probed",
         "search_adapter": "configured_not_probed",
         "scraper_adapter": "configured_not_probed",
