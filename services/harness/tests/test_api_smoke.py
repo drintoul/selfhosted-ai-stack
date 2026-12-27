@@ -4,6 +4,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from harness.config import Settings
 from harness.main import create_app
+from test_smoke_graph import RecordingBrowserAdapter, RecordingInferenceAdapter, RecordingScraperAdapter, RecordingSearchAdapter
 
 
 def make_settings() -> Settings:
@@ -129,3 +130,68 @@ def test_agent_invoke_denies_tools_by_default(client):
     )
     assert response.status_code == 403
     assert "tools denied" in response.json()["detail"]
+
+def install_smoke_fakes(client):
+    search = RecordingSearchAdapter()
+    scraper = RecordingScraperAdapter()
+    browser = RecordingBrowserAdapter()
+    inference = RecordingInferenceAdapter()
+    client.app.state.search_adapter = search
+    client.app.state.scraper_adapter = scraper
+    client.app.state.browser_adapter = browser
+    client.app.state.inference_adapter = inference
+    return search, scraper, browser, inference
+
+
+def test_agent_smoke_endpoint_executes_graph_and_propagates_ids(client):
+    search, scraper, browser, inference = install_smoke_fakes(client)
+    response = client.post(
+        "/v1/agent/smoke",
+        headers={"X-Correlation-ID": "phase3-test-0001"},
+        json={"query": "test query", "correlation_id": "phase3-test-0001", "thread_id": "phase3-test-thread"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "ok"
+    assert payload["correlation_id"] == "phase3-test-0001"
+    assert payload["thread_id"] == "phase3-test-thread"
+    assert payload["source_adapter"] == "scrape"
+    assert payload["synthesis"] == "Grounded smoke synthesis."
+    assert payload["steps_used"] == 3
+    assert search.requests[0].correlation_id == "phase3-test-0001"
+    assert scraper.requests[0].correlation_id == "phase3-test-0001"
+    assert inference.requests[0].correlation_id == "phase3-test-0001"
+    assert browser.requests == []
+
+
+def test_agent_smoke_endpoint_generates_thread_id_when_omitted(client):
+    install_smoke_fakes(client)
+    response = client.post(
+        "/v1/agent/smoke",
+        headers={"X-Correlation-ID": "phase3-test-0002"},
+        json={"query": "test query", "correlation_id": "phase3-test-0002"},
+    )
+    assert response.status_code == 200
+    assert len(response.json()["thread_id"]) == 36
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"query": "test query", "correlation_id": "bad id"},
+        {"query": "test query", "correlation_id": "phase3-test-0003", "thread_id": "bad id"},
+        {"query": "test query", "correlation_id": "phase3-test-0003", "extra": True},
+    ],
+)
+def test_agent_smoke_endpoint_rejects_invalid_schema(client, body):
+    response = client.post("/v1/agent/smoke", headers={"X-Correlation-ID": "phase3-test-0003"}, json=body)
+    assert response.status_code == 422
+
+
+def test_agent_smoke_endpoint_rejects_mismatched_correlation_header_and_payload(client):
+    response = client.post(
+        "/v1/agent/smoke",
+        headers={"X-Correlation-ID": "phase3-test-0004"},
+        json={"query": "test query", "correlation_id": "phase3-test-0005"},
+    )
+    assert response.status_code == 400

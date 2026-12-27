@@ -6,10 +6,12 @@ from langchain_core.messages import HumanMessage
 
 from harness.agents.graph import build_harness_graph
 from harness.agents.smoke_graph import build_smoke_graph
+from harness.agents.smoke_state import SmokeInvokeRequest, SmokeRunOutput
 from harness.agents.state import AgentInvokeRequest, AgentInvokeResponse
 from harness.logging import current_correlation_id
 from harness.policy.budgets import BudgetExceeded, ExecutionBudget
 from harness.policy.tools import ToolNotAllowedError
+from harness.smoke import run_smoke
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -82,4 +84,22 @@ async def invoke_agent(payload: AgentInvokeRequest, request: Request) -> AgentIn
         steps_used=result["steps_used"],
         output=str(final_message.content),
         tools_used=[],
+    )
+
+@router.post("/v1/agent/smoke", response_model=SmokeRunOutput)
+async def invoke_smoke_graph(payload: SmokeInvokeRequest, request: Request) -> SmokeRunOutput:
+    settings = request.app.state.settings
+    if current_correlation_id() != payload.correlation_id:
+        raise HTTPException(status_code=400, detail="correlation ID header and payload must match")
+    thread_id = payload.thread_id or str(uuid.uuid4())
+    return await run_smoke(
+        query=payload.query,
+        correlation_id=payload.correlation_id,
+        thread_id=thread_id,
+        settings=settings,
+        search_adapter=request.app.state.search_adapter,
+        scraper_adapter=request.app.state.scraper_adapter,
+        browser_adapter=request.app.state.browser_adapter,
+        inference_adapter=request.app.state.inference_adapter,
+        checkpointer=request.app.state.checkpointer,
     )

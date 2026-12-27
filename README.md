@@ -1,8 +1,8 @@
 # Self-hosted AI agent stack
 
-This repository is an early, security-first implementation of a self-hosted AI agent stack. It currently provides segmented Docker networks, a thin Python 3.12 agent harness using FastAPI, LangChain, and LangGraph, independent Ollama inference, independent internal SearXNG metasearch, internal Firecrawl extraction, internal Playwright rendering, live harness adapters for inference/search/scrape/browser rendering, PostgreSQL checkpointing, Qdrant vector storage, and a deterministic checkpointed smoke graph that chains search, extraction, rendering fallback, and synthesis.
+This repository is an early, security-first implementation of a self-hosted AI agent stack. It currently provides segmented Docker networks, an ingress-only FastAPI API gateway, a thin Python 3.12 agent harness using FastAPI, LangChain, and LangGraph, independent Ollama inference, independent internal SearXNG metasearch, internal Firecrawl extraction, internal Playwright rendering, live harness adapters for inference/search/scrape/browser rendering, PostgreSQL checkpointing, Qdrant vector storage, and a deterministic checkpointed smoke graph that chains search, extraction, rendering fallback, and synthesis.
 
-It is not yet a complete agent product. UI, gateway, MCP integration, browser sessions/actions, audit-event writes, service-to-service authorization, and production-grade egress controls remain roadmap work.
+It is not yet a complete agent product. UI, MCP integration, browser sessions/actions, audit-event writes, service-to-service authorization, and production-grade egress controls remain roadmap work.
 
 
 ## Implementation status and roadmap
@@ -15,7 +15,8 @@ It is not yet a complete agent product. UI, gateway, MCP integration, browser se
 | Metasearch | Implemented | Independently deployed internal SearXNG service, JSON API configuration, no host port publication, and live harness search adapter with retries, timeouts, correlation headers, typed results, and result-url filtering. Remaining: expose search as an authorized graph tool. |
 | Web scraping / Firecrawl | Implemented | Firecrawl Local extraction service and live scraper adapter with bearer authentication, retries, typed output, crawl polling, and result-url filtering. The deterministic smoke graph invokes extraction. Remaining: production graph tool authorization and full Firecrawl server features. |
 | Browser automation / Playwright | Partially implemented | Internal Playwright rendering service and live browser render adapter exist. The deterministic smoke graph uses rendering as an explicit extraction fallback. Remaining: production graph escalation policy, browser sessions, and controlled click/type actions. |
-| Gateway and UI | Planned | No operator UI or ingress gateway yet; the harness intentionally has no published host port. |
+| Gateway | Partially implemented | Ingress-only bearer-authenticated FastAPI gateway fronts the deterministic smoke execution endpoint. It publishes no host port and attaches only to `ingress`. Remaining: production agent routes, stronger distributed rate limiting, and UI integration. |
+| UI | Planned | No operator UI yet; reverse proxies should route to the gateway through `ingress`. |
 | MCP integration | Planned | No MCP server or tool bridge yet. |
 | Persistent state | Partially implemented | PostgreSQL durable LangGraph checkpoints and Qdrant vector storage run on the isolated `state` network. The harness wires a PostgreSQL checkpointer and a minimal typed Qdrant adapter. Redis is intentionally omitted because there is no current queue/cache/coordination consumer. Remaining: audit-event writes, backup/restore, retention, memory lifecycle, and least-privilege database roles. |
 | Zero-trust controls | Partially implemented | Containers are hardened, networks segmented, configuration is strict, tool use is default-deny, and basic SSRF policy exists. Remaining: authenticated service-to-service access, route allowlists, DNS-resolution validation and connection pinning, controlled outbound proxying, and egress filtering. |
@@ -25,6 +26,7 @@ It is not yet a complete agent product. UI, gateway, MCP integration, browser se
 
 ```text
 networks/              External Docker network bootstrap and audit scripts
+services/gateway/      Ingress-only API gateway in front of the harness
 services/harness/      Independently built and upgraded agent harness
 services/ollama/       Independent Ollama inference service and local model data
 services/searxng/      Independent internal SearXNG metasearch service
@@ -36,13 +38,13 @@ services/qdrant/       Internal non-root Qdrant vector database
 
 ## Architecture
 
-The harness is the controlled, multi-homed pivot between isolated Docker network trust zones. It publishes no host port.
+The gateway is the ingress boundary, and the harness is the controlled, multi-homed pivot between isolated Docker network trust zones. Neither publishes a host port.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "16px"}}}%%
 flowchart TB
     client([Operator / client])
-    ui["Future UI / Gateway"]
+    gateway["agent-gateway<br/>bearer auth · rate limit"]
     harness["agent-harness<br/>FastAPI · LangGraph · policy"]
     ollama["Ollama"]
     searxng["SearXNG"]
@@ -53,8 +55,8 @@ flowchart TB
     qdrant["Qdrant<br/>vectors"]
     internet([Internet])
 
-    client -.-> ui
-    ui -->|ingress · internal| harness
+    client --> gateway
+    gateway -->|ingress · internal| harness
     harness -->|inference · internal| ollama
     harness -->|web_egress · internal alias| searxng
     harness -->|web_egress · internal alias| firecrawl
@@ -68,9 +70,9 @@ flowchart TB
 
     classDef active fill:#bbf7d0,stroke:#047857,color:#111827;
     classDef planned fill:#f3f4f6,stroke:#6b7280,color:#111827,stroke-dasharray:5 5;
-    class harness,ollama,searxng,firecrawl,playwright active;
+    class harness,gateway,ollama,searxng,firecrawl,playwright active;
     class postgres,qdrant active;
-    class ui,tools planned;
+    class tools planned;
 ```
 
 ### Docker network trust zones
@@ -87,7 +89,7 @@ flowchart TB
     egress_net(["web_egress<br/>bridge with public egress"])
     state_net(["state<br/>internal bridge"])
 
-    ui["Future UI / Gateway"]
+    gateway["agent-gateway<br/>bearer auth · rate limit"]
     ollama["Ollama"]
     searxng["SearXNG"]
     firecrawl["Firecrawl Local"]
@@ -101,7 +103,7 @@ flowchart TB
     harness --- egress_net
     harness --- state_net
 
-    ui -.->|planned member| ingress_net
+    gateway --- ingress_net
     ollama --- inference_net
     searxng --- egress_net
     firecrawl --- egress_net
@@ -121,20 +123,19 @@ flowchart TB
     class ingress_net,inference_net,state_net internal;
     class egress_net egress;
     class ollama,searxng,firecrawl,playwright active;
-    class postgres,qdrant active;
-    class ui planned;
+    class postgres,qdrant,gateway active;
 ```
 
 ### Network matrix
 
 | Network | Docker mode | Current members | Public egress | Purpose |
 | --- | --- | --- | --- | --- |
-| `ingress` | internal bridge | harness | No | Future UI/gateway-to-harness traffic only |
+| `ingress` | internal bridge | gateway, harness | No | Gateway-to-harness traffic only |
 | `inference` | internal bridge | harness, Ollama | No | Harness-to-Ollama traffic only |
 | `web_egress` | bridge | harness, SearXNG, Firecrawl, Playwright | Yes | Internal search, extraction, rendering, and future browser-tool traffic |
 | `state` | internal bridge | harness, PostgreSQL, Qdrant | No | Checkpoint, future audit, and vector-storage traffic only |
 
-The harness itself never publishes a host port. Future external access should enter through an approved UI/gateway boundary rather than publishing the harness directly.
+Neither the gateway nor the harness publishes a host port. External access should enter through a reverse proxy attached to `ingress` and route only to the gateway; never publish the harness directly.
 
 ## Bootstrap networks
 
@@ -279,6 +280,43 @@ Redis is intentionally not deployed in this phase. LangGraph checkpointing uses 
 Checkpoint data can contain user prompts, selected URLs, extracted web content, synthesis output, errors, and step traces. Treat the PostgreSQL volume as sensitive data. Qdrant payloads can likewise contain embedded source text and caller metadata.
 
 
+## Gateway
+
+```bash
+cd services/gateway
+cp .env.example .env
+chmod 600 .env
+# Replace GATEWAY_API_KEY with a long random value
+docker compose up -d --build
+docker compose ps
+
+# Network-disabled unit tests
+./scripts/test.sh
+```
+
+The gateway attaches only to the external `ingress` network, which is an internal Docker bridge and publishes no host port. Nginx or `cloudflared` should join `ingress` and route to `http://gateway:8000` (or the configured container port). Backend networks remain unreachable from the gateway: it has no `inference`, `web_egress`, or `state` membership.
+
+Gateway endpoints:
+
+- `GET /healthz` — unauthenticated process health
+- `GET /readyz` — unauthenticated readiness that checks harness health
+- `POST /v1/run` — bearer-authenticated deterministic smoke execution
+
+`POST /v1/run` requires `Authorization: Bearer <GATEWAY_API_KEY>`, validates a strict JSON schema, enforces a configured request-size bound and per-token in-memory rate limit, generates an omitted `correlation_id`, propagates the correlation ID to the harness in both header and payload, and returns the structured smoke-graph result. If `thread_id` is omitted, the harness generates the PostgreSQL checkpoint thread UUID.
+
+Example through a reverse-proxy container attached to `ingress`:
+
+```bash
+docker exec <proxy-container> curl -fsS \
+  -H "Authorization: Bearer <redacted>" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"distributed search engine"}' \
+  http://gateway:8000/v1/run
+```
+
+The gateway logs structured JSON containing correlation ID, route, method, status, and latency. It must not log bearer tokens, authorization headers, or full request bodies. See `services/gateway/README.md` for detailed configuration and threat-boundary notes.
+
+
 ## Harness
 
 ### Current LangGraph flow
@@ -374,6 +412,7 @@ The command prints structured JSON containing the terminal status, correlation I
 - `GET /healthz` — process health
 - `GET /readyz` — configuration, policy, graph compilation, and adapter-configuration readiness
 - `POST /v1/agent/invoke` — minimal LangGraph invocation with budget and tool-policy enforcement
+- `POST /v1/agent/smoke` — internal deterministic smoke-graph execution used by the gateway
 
 Requests may supply a strict `X-Correlation-ID`; malformed or missing values are replaced with a generated UUID. Responses return the effective correlation ID and checkpoint `thread_id`. `/v1/agent/invoke` accepts an optional validated `thread_id`; when omitted, a fresh UUID thread is generated so repeated use of one correlation ID cannot accidentally merge independent conversations.
 
@@ -381,7 +420,7 @@ The minimal vector adapter embeds text through the existing `INFERENCE_EMBEDDING
 
 ## Security boundary notes
 
-Docker networks provide segmentation by membership, not complete zero-trust enforcement. Any member of a network can reach other members of that network, and the harness is intentionally multi-homed. Because the harness joins `web_egress` so it can reach SearXNG, Firecrawl, and Playwright, it technically has outbound network capability even though the current minimal `/v1/agent/invoke` path does not yet invoke these adapters. Roadmap work should add authenticated service-to-service access, route allowlists, egress filtering, and a controlled outbound proxy.
+Docker networks provide segmentation by membership, not complete zero-trust enforcement. Any member of a network can reach other members of that network, and the harness is intentionally multi-homed. The gateway is deliberately single-homed on `ingress`; compromising it does not by itself grant Docker-network reachability to inference, web egress, or state services, although it can still invoke the exposed harness execution path if bearer credentials are compromised. Because the harness joins `web_egress` so it can reach SearXNG, Firecrawl, and Playwright, it technically has outbound network capability even though the current minimal `/v1/agent/invoke` path does not yet invoke these adapters. Roadmap work should add authenticated service-to-service access, route allowlists, egress filtering, and a controlled outbound proxy.
 
 PostgreSQL and Qdrant listeners are confined to the internal `state` network and have no host port publication. Their internal transports are plaintext: PostgreSQL uses SCRAM authentication and Qdrant uses an API key, but neither yet provides transport confidentiality or cryptographic service identity inside the network. TLS and stronger service identity remain roadmap work.
 

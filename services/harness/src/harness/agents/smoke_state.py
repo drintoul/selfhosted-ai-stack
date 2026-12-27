@@ -19,6 +19,12 @@ class SmokeStepTrace(ContractModel):
     detail: str = Field(default="", max_length=1024)
 
 
+class SmokeInvokeRequest(ContractModel):
+    query: str = Field(min_length=1, max_length=512)
+    correlation_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$")
+    thread_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$")
+
+
 class SmokeGraphState(TypedDict, total=False):
     """Serializable smoke graph state.
 

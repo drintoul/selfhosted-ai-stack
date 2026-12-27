@@ -4,7 +4,7 @@ import re
 import sys
 import uuid
 
-from harness.adapters.live import LiveAdapters, build_live_adapters
+from harness.adapters.live import build_live_adapters
 from harness.agents.smoke_graph import build_smoke_graph
 from harness.agents.smoke_state import SmokeError, SmokeGraphState, SmokeRunOutput, SmokeStepTrace
 from harness.config import Settings, load_settings
@@ -34,7 +34,7 @@ def smoke_output_from_state(state: SmokeGraphState, budget: ExecutionBudget, thr
     )
 
 
-async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings: Settings, adapters: LiveAdapters, checkpointer=None) -> SmokeRunOutput:
+async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings: Settings, search_adapter, scraper_adapter, browser_adapter, inference_adapter, checkpointer=None) -> SmokeRunOutput:
     budget = ExecutionBudget(
         max_steps=settings.policy_max_steps,
         wall_clock_timeout_ms=settings.policy_wall_clock_timeout_ms,
@@ -42,10 +42,10 @@ async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings
     )
     graph = build_smoke_graph(
         budget=budget,
-        search_adapter=adapters.search,
-        scraper_adapter=adapters.scraper,
-        browser_adapter=adapters.browser,
-        inference_adapter=adapters.inference,
+        search_adapter=search_adapter,
+        scraper_adapter=scraper_adapter,
+        browser_adapter=browser_adapter,
+        inference_adapter=inference_adapter,
         checkpointer=checkpointer,
     )
     initial_state: SmokeGraphState = {
@@ -98,7 +98,10 @@ async def _amain(argv: list[str] | None = None) -> int:
             correlation_id=correlation_id,
             thread_id=thread_id,
             settings=settings,
-            adapters=adapters,
+            search_adapter=adapters.search,
+            scraper_adapter=adapters.scraper,
+            browser_adapter=adapters.browser,
+            inference_adapter=adapters.inference,
             checkpointer=checkpointer_resources.saver,
         )
     finally:

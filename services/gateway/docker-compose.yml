@@ -1,0 +1,81 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?Set PYTHON_IMAGE in .env}
+    image: ${GATEWAY_IMAGE:?Set GATEWAY_IMAGE in .env}
+    container_name: ${GATEWAY_CONTAINER_NAME:?Set GATEWAY_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cpus: ${GATEWAY_CPUS:?Set GATEWAY_CPUS in .env}
+    mem_limit: ${GATEWAY_MEMORY:?Set GATEWAY_MEMORY in .env}
+    pids_limit: ${GATEWAY_PIDS_LIMIT:?Set GATEWAY_PIDS_LIMIT in .env}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=${GATEWAY_TMP_SIZE:?Set GATEWAY_TMP_SIZE in .env},mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      GATEWAY_HOST: ${GATEWAY_HOST:?Set GATEWAY_HOST in .env}
+      GATEWAY_CONTAINER_PORT: ${GATEWAY_CONTAINER_PORT:?Set GATEWAY_CONTAINER_PORT in .env}
+      GATEWAY_LOG_LEVEL: ${GATEWAY_LOG_LEVEL:?Set GATEWAY_LOG_LEVEL in .env}
+      GATEWAY_API_KEY: ${GATEWAY_API_KEY:?Set GATEWAY_API_KEY in .env}
+      GATEWAY_HARNESS_BASE_URL: ${GATEWAY_HARNESS_BASE_URL:?Set GATEWAY_HARNESS_BASE_URL in .env}
+      GATEWAY_HARNESS_CORRELATION_ID_HEADER: ${GATEWAY_HARNESS_CORRELATION_ID_HEADER:?Set GATEWAY_HARNESS_CORRELATION_ID_HEADER in .env}
+      GATEWAY_ALLOWED_ORIGINS: ${GATEWAY_ALLOWED_ORIGINS?Set GATEWAY_ALLOWED_ORIGINS in .env}
+      GATEWAY_MAX_REQUEST_BYTES: ${GATEWAY_MAX_REQUEST_BYTES:?Set GATEWAY_MAX_REQUEST_BYTES in .env}
+      GATEWAY_RATE_LIMIT_REQUESTS: ${GATEWAY_RATE_LIMIT_REQUESTS:?Set GATEWAY_RATE_LIMIT_REQUESTS in .env}
+      GATEWAY_RATE_LIMIT_WINDOW_SECONDS: ${GATEWAY_RATE_LIMIT_WINDOW_SECONDS:?Set GATEWAY_RATE_LIMIT_WINDOW_SECONDS in .env}
+      GATEWAY_HARNESS_CONNECT_TIMEOUT_MS: ${GATEWAY_HARNESS_CONNECT_TIMEOUT_MS:?Set GATEWAY_HARNESS_CONNECT_TIMEOUT_MS in .env}
+      GATEWAY_HARNESS_READ_TIMEOUT_MS: ${GATEWAY_HARNESS_READ_TIMEOUT_MS:?Set GATEWAY_HARNESS_READ_TIMEOUT_MS in .env}
+      GATEWAY_HARNESS_WRITE_TIMEOUT_MS: ${GATEWAY_HARNESS_WRITE_TIMEOUT_MS:?Set GATEWAY_HARNESS_WRITE_TIMEOUT_MS in .env}
+      GATEWAY_HARNESS_POOL_TIMEOUT_MS: ${GATEWAY_HARNESS_POOL_TIMEOUT_MS:?Set GATEWAY_HARNESS_POOL_TIMEOUT_MS in .env}
+      GATEWAY_READY_TIMEOUT_MS: ${GATEWAY_READY_TIMEOUT_MS:?Set GATEWAY_READY_TIMEOUT_MS in .env}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ['GATEWAY_CONTAINER_PORT']+'/healthz', timeout=2).close()"
+      interval: ${GATEWAY_HEALTHCHECK_INTERVAL:?Set GATEWAY_HEALTHCHECK_INTERVAL in .env}
+      timeout: ${GATEWAY_HEALTHCHECK_TIMEOUT:?Set GATEWAY_HEALTHCHECK_TIMEOUT in .env}
+      retries: ${GATEWAY_HEALTHCHECK_RETRIES:?Set GATEWAY_HEALTHCHECK_RETRIES in .env}
+      start_period: ${GATEWAY_HEALTHCHECK_START_PERIOD:?Set GATEWAY_HEALTHCHECK_START_PERIOD in .env}
+    networks:
+      ingress:
+        aliases:
+          - ${GATEWAY_NETWORK_ALIAS:?Set GATEWAY_NETWORK_ALIAS in .env}
+
+  gateway-test:
+    profiles:
+      - test
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?Set PYTHON_IMAGE in .env}
+    image: ${GATEWAY_TEST_IMAGE:?Set GATEWAY_TEST_IMAGE in .env}
+    container_name: ${GATEWAY_TEST_CONTAINER_NAME:?Set GATEWAY_TEST_CONTAINER_NAME in .env}
+    init: true
+    read_only: true
+    network_mode: none
+    cpus: ${GATEWAY_CPUS:?Set GATEWAY_CPUS in .env}
+    mem_limit: ${GATEWAY_MEMORY:?Set GATEWAY_MEMORY in .env}
+    pids_limit: ${GATEWAY_PIDS_LIMIT:?Set GATEWAY_PIDS_LIMIT in .env}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=${GATEWAY_TMP_SIZE:?Set GATEWAY_TMP_SIZE in .env},mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  ingress:
+    external: true
+    name: ${NETWORK_INGRESS:?Set NETWORK_INGRESS in .env}
