@@ -199,3 +199,18 @@ def test_audit_events_proxy_contract():
     assert filtered.status_code == 200
     assert fake.requests[0][:2] == ("GET", "/v1/audit/events?limit=5&event_type=rag_query")
     assert fake.requests[1][:2] == ("GET", "/v1/audit/events?limit=5&correlation_id=audit-filter-0001")
+
+
+
+def test_static_assets_include_operator_guidance():
+    with client_with(FakeGatewayClient()) as client:
+        index = client.get("/")
+        script = client.get("/static/app.js")
+    assert index.status_code == script.status_code == 200
+    assert "Quick Guide" in index.text
+    assert "Provide EITHER Text OR Source URL (not both)." in index.text
+    assert "deduplicated_count: 1" in index.text
+    assert "step_trace" in index.text
+    assert "source_url" in index.text and "content_hash" in index.text
+    assert "/healthz" in index.text and "/readyz" in index.text
+    assert "ingest-source-warning" in index.text + script.text

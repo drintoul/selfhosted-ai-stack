@@ -28,11 +28,22 @@ $('#run-form').addEventListener('submit',async event=>{
     $('#run-trace').innerHTML=(result.step_trace||[]).map(step=>`<li><b>${step.node||'step'}</b> ${step.status||''} ${step.detail||''}</li>`).join('');
   }catch(error){show($('#run-synthesis'),`Error: ${error.message}`)}
 });
+function syncIngestSourceInputs(){
+  const form=$('#ingest-form'),useUrl=form.source_type.value==='url';
+  const textInput=form.querySelector('[name="text"]'),urlInput=form.querySelector('[name="source_url"]');
+  textInput.disabled=useUrl; urlInput.disabled=!useUrl;
+  const both=Boolean(textInput.value.trim()&&urlInput.value.trim());
+  $('#ingest-source-warning').hidden=!both;
+}
+for(const radio of document.querySelectorAll('#ingest-form [name="source_type"]')) radio.addEventListener('change',syncIngestSourceInputs);
+for(const input of document.querySelectorAll('#ingest-form [name="text"],#ingest-form [name="source_url"]')) input.addEventListener('input',syncIngestSourceInputs);
+syncIngestSourceInputs();
 $('#ingest-form').addEventListener('submit',async event=>{
   event.preventDefault(); const form=event.target,data=fields(form);
   const payload={thread_id:data.thread_id}; delete payload.undefined;
   if(!payload.thread_id) delete payload.thread_id;
   if(form.source_type.value==='url') payload.source_url=data.source_url; else payload.text=data.text;
+  if(!payload.text&&!payload.source_url){show($('#ingest-result'),'Error: enter text or a source URL for the selected source type');return}
   $('#ingest-result').textContent='Ingesting…';
   try{show($('#ingest-result'),await api('/api/rag/ingest',{method:'POST',body:fmt(payload)}))}catch(error){show($('#ingest-result'),`Error: ${error.message}`)}
 });
