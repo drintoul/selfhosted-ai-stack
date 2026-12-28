@@ -33,3 +33,37 @@ class SmokeRunResult(ContractModel):
     search_result_count: int = Field(ge=0)
     extracted_content_chars: int = Field(ge=0)
     extracted_content_preview: str = Field(default="", max_length=1024)
+
+
+class RagIngestResult(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    status: Literal["ok"]
+    collection: str = Field(min_length=1, max_length=128)
+    correlation_id: str = Field(min_length=1, max_length=128)
+    thread_id: str = Field(min_length=1, max_length=128)
+    source_type: Literal["text", "url"]
+    source_url: AnyHttpUrl | None
+    source_adapter: Literal["none", "scrape", "browser"]
+    content_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    input_chunk_count: int = Field(ge=1, le=128)
+    upserted_count: int = Field(ge=0, le=128)
+    deduplicated_count: int = Field(ge=0, le=128)
+    overwritten_count: int = Field(ge=0, le=128)
+    point_ids: list[str] = Field(min_length=1, max_length=128)
+    ingested_at: str = Field(min_length=20, max_length=64)
+
+
+class RagSearchHit(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    id: str = Field(min_length=1, max_length=128)
+    score: float
+    text: str = Field(default="", max_length=16384)
+    metadata: dict = Field(default_factory=dict, max_length=64)
+
+
+class RagSearchResult(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    status: Literal["ok"]
+    collection: str = Field(min_length=1, max_length=128)
+    correlation_id: str = Field(min_length=1, max_length=128)
+    hits: list[RagSearchHit] = Field(max_length=50)

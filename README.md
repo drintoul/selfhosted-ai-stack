@@ -35,19 +35,23 @@ services/firecrawl/    Locally built internal Firecrawl Local extraction service
 services/playwright/   Internal Playwright page-rendering service
 services/postgres/     Internal PostgreSQL checkpoint/state database
 services/qdrant/       Internal non-root Qdrant vector database
+services/admin-ui/     LAN admin console and server-side gateway BFF
 ```
 
 ## Architecture
 
-The gateway and MCP server are parallel ingress protocol adapters, and the harness is the controlled, multi-homed pivot between isolated Docker network trust zones. None of them publishes a host port.
+The gateway and MCP server are parallel ingress protocol adapters, and the harness is the controlled, multi-homed pivot between isolated Docker network trust zones. The admin UI is a third ingress-side service: the UI container itself stays on `ingress`, while a small dedicated TCP edge proxy provides the only LAN host-port publication. The gateway, MCP server, harness, and admin-ui backend containers publish no host ports.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "16px"}}}%%
 flowchart TB
     client([REST operator / client])
     mcp_client([MCP client])
+    lan_client([LAN browser])
     gateway["agent-gateway<br/>REST · bearer auth · rate limit"]
     mcp["agent-mcp<br/>MCP · bearer auth · rate limit"]
+    admin["agent-admin-ui<br/>unauthenticated LAN UI · server-side BFF"]
+    edge["agent-admin-ui-edge<br/>TCP reverse proxy · one LAN port"]
     harness["agent-harness<br/>FastAPI · LangGraph · policy"]
     ollama["Ollama"]
     searxng["SearXNG"]
@@ -60,6 +64,9 @@ flowchart TB
 
     client --> gateway
     mcp_client --> mcp
+    lan_client -->|admin_edge host port 18082| edge
+    edge -->|ingress · internal| admin
+    admin -->|ingress · internal| gateway
     gateway -->|ingress · internal| harness
     mcp -->|ingress · internal| harness
     harness -->|inference · internal| ollama
@@ -75,14 +82,14 @@ flowchart TB
 
     classDef active fill:#bbf7d0,stroke:#047857,color:#111827;
     classDef planned fill:#f3f4f6,stroke:#6b7280,color:#111827,stroke-dasharray:5 5;
-    class harness,gateway,mcp,ollama,searxng,firecrawl,playwright active;
+    class harness,gateway,mcp,admin,edge,ollama,searxng,firecrawl,playwright active;
     class postgres,qdrant active;
     class tools planned;
 ```
 
 ### Docker network trust zones
 
-The service/dataflow diagram above shows what each service does. This membership diagram shows the actual Docker network boundary: internal networks have no public egress, while `web_egress` is the only network with controlled outbound Internet access.
+The service/dataflow diagram above shows what each service does. This membership diagram shows the actual Docker network boundary: internal networks have no public egress, while `web_egress` is the controlled outbound Internet access zone. `admin_edge` is also non-internal because Docker host-port publication requires it, but it contains only the admin edge proxy and is not a general workload egress zone.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "16px"}}}%%
@@ -93,9 +100,12 @@ flowchart TB
     inference_net(["inference<br/>internal bridge"])
     egress_net(["web_egress<br/>bridge with public egress"])
     state_net(["state<br/>internal bridge"])
+    admin_edge_net(["admin_edge<br/>LAN exposure bridge"])
 
     gateway["agent-gateway<br/>REST · bearer auth"]
     mcp["agent-mcp<br/>MCP · bearer auth"]
+    admin["agent-admin-ui<br/>LAN admin UI · no host port"]
+    edge["agent-admin-ui-edge<br/>TCP edge proxy · LAN port"]
     ollama["Ollama"]
     searxng["SearXNG"]
     firecrawl["Firecrawl Local"]
@@ -111,6 +121,9 @@ flowchart TB
 
     gateway --- ingress_net
     mcp --- ingress_net
+    admin --- ingress_net
+    edge --- ingress_net
+    edge --- admin_edge_net
     ollama --- inference_net
     searxng --- egress_net
     firecrawl --- egress_net
@@ -130,19 +143,20 @@ flowchart TB
     class ingress_net,inference_net,state_net internal;
     class egress_net egress;
     class ollama,searxng,firecrawl,playwright active;
-    class postgres,qdrant,gateway,mcp active;
+    class postgres,qdrant,gateway,mcp,admin,edge active;
 ```
 
 ### Network matrix
 
 | Network | Docker mode | Current members | Public egress | Purpose |
 | --- | --- | --- | --- | --- |
-| `ingress` | internal bridge | gateway, MCP server, harness | No | Protocol-adapter-to-harness traffic only |
+| `ingress` | internal bridge | gateway, MCP server, admin UI, admin UI edge proxy, harness | No | Protocol-adapter-to-harness and admin-BFF traffic only |
 | `inference` | internal bridge | harness, Ollama | No | Harness-to-Ollama traffic only |
 | `web_egress` | bridge | harness, SearXNG, Firecrawl, Playwright | Yes | Internal search, extraction, rendering, and future browser-tool traffic |
-| `state` | internal bridge | harness, PostgreSQL, Qdrant | No | Checkpoint, future audit, and vector-storage traffic only |
+| `state` | internal bridge | harness, PostgreSQL, Qdrant | No | Checkpoint, audit, and vector-storage traffic only |
+| `admin_edge` | bridge | admin UI edge proxy only | Yes, inherent to non-internal bridge | LAN host-port publication for the admin console only; not a general workload egress network |
 
-Neither the gateway, the MCP server, nor the harness publishes a host port. External access should enter through a reverse proxy attached to `ingress` and route only to the gateway or MCP server; never publish the harness directly.
+Neither the gateway, the MCP server, the harness, nor the admin-ui backend container publishes a host port. External REST/MCP access should enter through a reverse proxy attached to `ingress` and route only to the gateway or MCP server; never publish the harness directly. The LAN admin console is the intentional exception to browser reachability: `agent-admin-ui-edge` is a narrow TCP proxy attached to both `ingress` and `admin_edge`, publishes only the configured admin UI port, and forwards only to `agent-admin-ui`.
 
 ## Bootstrap networks
 
@@ -308,8 +322,13 @@ Gateway endpoints:
 - `GET /healthz` — unauthenticated process health
 - `GET /readyz` — unauthenticated readiness that checks harness health
 - `POST /v1/run` — bearer-authenticated deterministic smoke execution
+- `POST /v1/rag/ingest` — bearer-authenticated deterministic text/URL ingestion
+- `POST /v1/rag/query` — bearer-authenticated vector retrieval
+- `POST /v1/rag/delete` — bearer-authenticated selector-scoped vector deletion
+- `GET /v1/rag/status` — bearer-authenticated collection status
+- `GET /v1/agent/checkpoints/{thread_id}` — bearer-authenticated checkpoint metadata audit
 
-`POST /v1/run` requires `Authorization: Bearer <GATEWAY_API_KEY>`, validates a strict JSON schema, enforces a configured request-size bound and per-token in-memory rate limit, generates an omitted `correlation_id`, propagates the correlation ID to the harness in both header and payload, and returns the structured smoke-graph result. If `thread_id` is omitted, the harness generates the PostgreSQL checkpoint thread UUID.
+The authenticated API requires `Authorization: Bearer <GATEWAY_API_KEY>`, validates strict JSON schemas, enforces a configured request-size bound and per-token in-memory rate limit, generates an omitted `correlation_id`, propagates the correlation ID to the harness in both header and payload, and returns validated structured responses. If `thread_id` is omitted for `/v1/run` or RAG ingestion, the harness generates a UUID. RAG ingestion is deterministic: normalized source text is chunked deterministically, each chunk has a SHA-256-derived identity, repeated unchanged ingestion is deduplicated, and changed content for the same `source_url` overwrites stale chunks for that URL in place. Qdrant payloads carry `source_url`, `content_hash`, `thread_id`, `correlation_id`, `ingested_at`, chunk position, source type, and extraction adapter provenance.
 
 Example through a reverse-proxy container attached to `ingress`:
 
@@ -346,9 +365,38 @@ MCP endpoints:
 - `GET /readyz` — unauthenticated readiness that checks harness health
 - `/mcp` — bearer-authenticated MCP Streamable HTTP endpoint using JSON responses with stateful session management
 
-The server exposes exactly one tool, `run_agent_smoke`, which invokes the harness `POST /v1/agent/smoke` endpoint directly. It validates a strict closed input schema, rejects unknown arguments, generates an omitted `correlation_id`, propagates it in both header and payload, and returns the structured smoke-graph result. If `thread_id` is omitted, the harness generates the PostgreSQL checkpoint thread UUID. Direct search, scrape, browser, and RAG tools are intentionally absent until the harness exposes dedicated internal endpoints for them.
+The server exposes three tools: `run_agent_smoke`, `rag_ingest`, and `rag_search`. They invoke dedicated harness endpoints directly. Each validates a strict closed input schema, rejects unknown arguments, generates an omitted `correlation_id`, propagates it in both header and payload, and returns structured output. If `thread_id` is omitted, the harness generates one. `rag_ingest` accepts exactly one of `text` or `source_url`; `rag_search` accepts a query, optional limit, optional score threshold, and optional correlation ID. Destructive RAG deletion is intentionally not exposed as an MCP tool.
 
 `MCP_API_KEY` is independent of `GATEWAY_API_KEY`; do not reuse credentials across protocol adapters. The MCP server performs its own constant-time bearer verification, exact Host/Origin validation, request-size bound, and fixed-window in-memory per-token rate limiting because it does not pass through the gateway. Logs are structured JSON containing correlation and latency metadata and must not include bearer tokens, authorization headers, query text, or full request bodies. See `services/mcp/README.md` for detailed configuration and threat-boundary notes.
+
+
+## LAN admin UI
+
+```bash
+cd services/admin-ui
+cp .env.example .env
+chmod 600 .env
+# Copy the current gateway key into ADMIN_UI_GATEWAY_API_KEY without printing it
+docker compose up -d --build
+docker compose ps
+
+# Network-disabled unit tests
+./scripts/test.sh
+```
+
+The admin UI is intentionally unauthenticated because this deployment is LAN-only. This means every host that can reach the published admin port can invoke the gateway through the server-side BFF. Do not expose the port outside the trusted LAN; bind or firewall it appropriately if the LAN is not fully trusted.
+
+`agent-admin-ui` attaches only to `ingress` and publishes no host port. Because `ingress` is an internal Docker network, `agent-admin-ui-edge` provides the LAN publication boundary: it is a small non-root TCP proxy attached to `ingress` and the non-internal `admin_edge` network, publishes only the configured host port, and forwards only to `agent-admin-ui`. The browser never receives `GATEWAY_API_KEY`/`ADMIN_UI_GATEWAY_API_KEY`; the FastAPI BFF injects it server-side on upstream gateway requests.
+
+The console provides:
+
+- Run & Trace — query, optional thread/correlation IDs, synthesis, ordered step trace, extraction metadata
+- RAG Explorer — text/URL ingestion, vector search with scores and provenance, collection status
+- Readiness & Audit — gateway/RAG readiness and checkpoint metadata lookup by thread ID
+
+![LAN admin UI Run & Trace console](assets/admin-ui-console.png)
+
+The BFF endpoints are same-origin `/api/*` routes. They enforce request-size and in-memory IP-based rate limits, strict input validation, security headers including CSP/frame denial/no-referrer/nosniff, sanitized upstream errors, and correlation propagation. Static assets are local-only and use no CDN or external browser resources. The checkpoint audit intentionally returns counts, namespaces, channels, and latest checkpoint metadata rather than serialized checkpoint contents.
 
 
 ## Harness
@@ -447,10 +495,17 @@ The command prints structured JSON containing the terminal status, correlation I
 - `GET /readyz` — configuration, policy, graph compilation, and adapter-configuration readiness
 - `POST /v1/agent/invoke` — minimal LangGraph invocation with budget and tool-policy enforcement
 - `POST /v1/agent/smoke` — internal deterministic smoke-graph execution used by the gateway and MCP server
+- `POST /v1/rag/ingest` — deterministic text/URL ingestion into Qdrant
+- `POST /v1/rag/query` — embedded vector retrieval with provenance payloads
+- `POST /v1/rag/delete` — selector-scoped deletion by content hash, thread ID, and/or source URL
+- `GET /v1/rag/status` — collection existence/configuration/count
+- `GET /v1/agent/checkpoints/{thread_id}` — bounded checkpoint metadata audit without serialized state
 
 Requests may supply a strict `X-Correlation-ID`; malformed or missing values are replaced with a generated UUID. Responses return the effective correlation ID and checkpoint `thread_id`. `/v1/agent/invoke` accepts an optional validated `thread_id`; when omitted, a fresh UUID thread is generated so repeated use of one correlation ID cannot accidentally merge independent conversations.
 
-The minimal vector adapter embeds text through the existing `INFERENCE_EMBEDDINGS_MODEL` role, infers vector dimensions from the embedding response, creates or validates the configured Qdrant collection, upserts UUID-keyed documents, and searches with typed normalization. It does not hardcode an embedding model or vector dimension. Embedding requests pass a bounded Ollama `num_thread` value from required `INFERENCE_EMBEDDING_NUM_THREADS`; keep it aligned with the Ollama container CPU budget because the current Ollama/llama.cpp runtime otherwise sizes embedding workers from the much larger host CPU count.
+The RAG pipeline embeds text through the existing `INFERENCE_EMBEDDINGS_MODEL` role (currently `nomic-embed-text:v1.5`), infers vector dimensions from the embedding response, creates or validates the configured Qdrant collection, upserts deterministic UUID-keyed chunks, and searches with typed normalization. It does not hardcode an embedding model or vector dimension. Embedding requests pass a bounded Ollama `num_thread` value from required `INFERENCE_EMBEDDING_NUM_THREADS`; keep it aligned with the Ollama container CPU budget because the current Ollama/llama.cpp runtime otherwise sizes embedding workers from the much larger host CPU count.
+
+Ingestion normalizes source text deterministically, computes a SHA-256 content hash, chunks with explicit size/overlap/count bounds, and derives deterministic point IDs from content hash plus chunk index. Repeated unchanged ingestion skips already-present points and reports them as deduplicated. For URL sources, changed content upserts the new content-addressed chunks and deletes stale chunks for the same canonical `source_url`, implementing overwrite-in-place per URL while preserving idempotency. URL ingestion validates egress policy, tries Firecrawl extraction first, and can fall back to Playwright rendering. Payload provenance includes source URL/type/adapter, content hash, thread/correlation IDs, ingestion timestamp, and chunk position.
 
 ## Security boundary notes
 

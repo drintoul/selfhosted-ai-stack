@@ -71,6 +71,13 @@ def make_settings() -> Settings:
         qdrant_pool_timeout_ms=2000,
         qdrant_max_retries=0,
         qdrant_retry_backoff_ms=0,
+        rag_max_source_chars=200000,
+        rag_chunk_chars=1200,
+        rag_chunk_overlap_chars=150,
+        rag_max_chunks=128,
+        rag_scrape_timeout_ms=30000,
+        rag_browser_timeout_ms=30000,
+        rag_browser_wait_after_load_ms=1000,
     )
 
 

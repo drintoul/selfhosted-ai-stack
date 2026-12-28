@@ -18,6 +18,7 @@ set +a
 : "${NETWORK_INFERENCE:?Set NETWORK_INFERENCE in networks/.env}"
 : "${NETWORK_WEB_EGRESS:?Set NETWORK_WEB_EGRESS in networks/.env}"
 : "${NETWORK_STATE:?Set NETWORK_STATE in networks/.env}"
+: "${NETWORK_ADMIN_EDGE:?Set NETWORK_ADMIN_EDGE in networks/.env}"
 
 check_network() {
     local name="$1" expected_internal="$2" role="$3" driver internal labels containers
@@ -41,4 +42,5 @@ check_network "$NETWORK_INGRESS" true ingress || failures=$((failures + 1))
 check_network "$NETWORK_INFERENCE" true inference || failures=$((failures + 1))
 check_network "$NETWORK_WEB_EGRESS" false web_egress || failures=$((failures + 1))
 check_network "$NETWORK_STATE" true state || failures=$((failures + 1))
+check_network "$NETWORK_ADMIN_EDGE" false admin_edge || failures=$((failures + 1))
 exit "$failures"

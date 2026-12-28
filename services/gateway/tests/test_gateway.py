@@ -51,6 +51,60 @@ def smoke_result(correlation_id="corr-test-0001", thread_id="thread-test-0001"):
     }
 
 
+def rag_ingest_result(correlation_id):
+    return {
+        "status": "ok",
+        "collection": "harness_documents",
+        "correlation_id": correlation_id,
+        "thread_id": "rag-thread-0001",
+        "source_type": "text",
+        "source_url": None,
+        "source_adapter": "none",
+        "content_hash": "a" * 64,
+        "input_chunk_count": 1,
+        "upserted_count": 1,
+        "deduplicated_count": 0,
+        "overwritten_count": 0,
+        "point_ids": [str(uuid.uuid4())],
+        "ingested_at": "2026-12-28T00:00:00.000Z",
+    }
+
+
+def rag_query_result(correlation_id):
+    return {
+        "status": "ok",
+        "collection": "harness_documents",
+        "correlation_id": correlation_id,
+        "hits": [{"id": "point-1", "score": 0.91, "text": "chunk", "metadata": {"content_hash": "a" * 64}}],
+    }
+
+
+def rag_status_result(correlation_id):
+    return {
+        "status": "ok",
+        "collection": "harness_documents",
+        "exists": True,
+        "points_count": 3,
+        "vector_size": 768,
+        "distance": "Cosine",
+        "correlation_id": correlation_id,
+    }
+
+
+def checkpoint_audit_result(correlation_id, thread_id="thread-test-0001"):
+    return {
+        "status": "ok",
+        "thread_id": thread_id,
+        "checkpoint_count": 6,
+        "write_count": 25,
+        "blob_count": 10,
+        "checkpoint_namespaces": [""],
+        "latest_checkpoint_id": "checkpoint-latest",
+        "channels": ["step_trace", "synthesis"],
+        "correlation_id": correlation_id,
+    }
+
+
 class FakeHarnessClient:
     def __init__(self, *, health_status=200, run_status=200, run_body=None, error=None):
         self.health_status = health_status
@@ -58,6 +112,8 @@ class FakeHarnessClient:
         self.run_body = run_body
         self.error = error
         self.run_requests = []
+        self.post_requests = []
+        self.get_requests = []
         self.closed = False
 
     async def aclose(self):
@@ -75,6 +131,32 @@ class FakeHarnessClient:
         self.run_requests.append((payload, correlation_id))
         body = self.run_body if self.run_body is not None else smoke_result(correlation_id=correlation_id)
         return httpx.Response(self.run_status, json=body)
+
+    async def post_json(self, path, payload, *, correlation_id):
+        if self.error:
+            raise self.error
+        self.post_requests.append((path, payload, correlation_id))
+        if path == "/v1/rag/ingest":
+            body = rag_ingest_result(correlation_id)
+        elif path == "/v1/rag/query":
+            body = rag_query_result(correlation_id)
+        elif path == "/v1/rag/delete":
+            body = {"status": "ok", "collection": "harness_documents", "correlation_id": correlation_id, "delete_status": "completed"}
+        else:
+            body = {"unexpected": True}
+        return httpx.Response(200, json=body)
+
+    async def get_json(self, path, *, correlation_id):
+        if self.error:
+            raise self.error
+        self.get_requests.append((path, correlation_id))
+        if path == "/v1/rag/status":
+            body = rag_status_result(correlation_id)
+        elif path.startswith("/v1/agent/checkpoints/"):
+            body = checkpoint_audit_result(correlation_id, thread_id=path.rsplit("/", 1)[-1])
+        else:
+            body = {"unexpected": True}
+        return httpx.Response(200, json=body)
 
 
 def make_client(fake=None, **settings_overrides):
@@ -195,3 +277,123 @@ def test_mismatched_upstream_correlation_is_rejected():
     with client:
         response = client.post("/v1/run", json={"query": "test query", "correlation_id": "corr-test-0001"}, headers=AUTH)
     assert response.status_code == 502
+
+
+def test_rag_routes_require_bearer_authentication():
+    client, fake = make_client()
+    with client:
+        assert client.post("/v1/rag/ingest", json={"text": "alpha"}).status_code == 401
+        assert client.post("/v1/rag/query", json={"query": "alpha"}).status_code == 401
+        assert client.post("/v1/rag/delete", json={"content_hash": "a" * 64}).status_code == 401
+        assert client.get("/v1/rag/status").status_code == 401
+        assert client.get("/v1/agent/checkpoints/thread-test-0001").status_code == 401
+    assert fake.post_requests == []
+    assert fake.get_requests == []
+
+
+def test_rag_ingest_forwards_exactly_one_source_and_correlation():
+    client, fake = make_client()
+    body = {
+        "text": "alpha document",
+        "thread_id": "rag-thread-0001",
+        "correlation_id": "rag-corr-0001",
+        "metadata": {"topic": "test"},
+    }
+    with client:
+        response = client.post("/v1/rag/ingest", json=body, headers=AUTH)
+    assert response.status_code == 200
+    path, payload, correlation_id = fake.post_requests[0]
+    assert path == "/v1/rag/ingest"
+    assert payload["text"] == "alpha document"
+    assert payload["thread_id"] == "rag-thread-0001"
+    assert payload["correlation_id"] == "rag-corr-0001"
+    assert payload["metadata"] == {"topic": "test"}
+    assert correlation_id == "rag-corr-0001"
+    assert response.json()["content_hash"] == "a" * 64
+
+
+def test_rag_ingest_rejects_missing_or_duplicate_source_before_upstream():
+    client, fake = make_client()
+    with client:
+        missing = client.post("/v1/rag/ingest", json={}, headers=AUTH)
+        duplicate = client.post("/v1/rag/ingest", json={"text": "alpha", "source_url": "https://example.com"}, headers=AUTH)
+    assert missing.status_code == 422
+    assert duplicate.status_code == 422
+    assert fake.post_requests == []
+
+
+def test_rag_query_forwards_limit_threshold_and_generates_correlation():
+    client, fake = make_client()
+    with client:
+        response = client.post(
+            "/v1/rag/query",
+            json={"query": "alpha", "limit": 3, "score_threshold": 0.5},
+            headers=AUTH,
+        )
+    assert response.status_code == 200
+    path, payload, correlation_id = fake.post_requests[0]
+    assert path == "/v1/rag/query"
+    assert payload["query"] == "alpha"
+    assert payload["limit"] == 3
+    assert payload["score_threshold"] == 0.5
+    uuid.UUID(payload["correlation_id"])
+    assert correlation_id == payload["correlation_id"]
+    assert response.json()["hits"][0]["score"] == 0.91
+
+
+def test_rag_delete_requires_selector_and_forwards_combined_selectors():
+    client, fake = make_client()
+    with client:
+        invalid = client.post("/v1/rag/delete", json={}, headers=AUTH)
+        valid = client.post(
+            "/v1/rag/delete",
+            json={"content_hash": "a" * 64, "thread_id": "rag-thread-0001", "correlation_id": "rag-corr-0002"},
+            headers=AUTH,
+        )
+    assert invalid.status_code == 422
+    assert valid.status_code == 200
+    path, payload, correlation_id = fake.post_requests[0]
+    assert path == "/v1/rag/delete"
+    assert payload == {"content_hash": "a" * 64, "thread_id": "rag-thread-0001", "correlation_id": "rag-corr-0002"}
+    assert correlation_id == "rag-corr-0002"
+    assert valid.json()["delete_status"] == "completed"
+
+
+def test_rag_status_proxy_uses_generated_correlation():
+    client, fake = make_client()
+    with client:
+        response = client.get("/v1/rag/status", headers=AUTH)
+    assert response.status_code == 200
+    path, correlation_id = fake.get_requests[0]
+    assert path == "/v1/rag/status"
+    uuid.UUID(correlation_id)
+    assert response.json()["points_count"] == 3
+    assert response.json()["vector_size"] == 768
+
+
+def test_checkpoint_audit_proxy_validates_and_forwards_thread_id():
+    client, fake = make_client()
+    with client:
+        invalid = client.get("/v1/agent/checkpoints/bad%20id", headers=AUTH)
+        valid = client.get("/v1/agent/checkpoints/thread-test-0001", headers=AUTH)
+    assert invalid.status_code == 422
+    assert valid.status_code == 200
+    path, correlation_id = fake.get_requests[0]
+    assert path == "/v1/agent/checkpoints/thread-test-0001"
+    uuid.UUID(correlation_id)
+    assert valid.json()["checkpoint_count"] == 6
+    assert valid.json()["write_count"] == 25
+
+
+def test_rag_upstream_timeout_and_malformed_response_are_sanitized():
+    timeout_client, _ = make_client(FakeHarnessClient(error=HarnessClientTimeout("timeout")))
+    with timeout_client:
+        assert timeout_client.post("/v1/rag/query", json={"query": "alpha"}, headers=AUTH).status_code == 504
+
+    class MalformedFake(FakeHarnessClient):
+        async def post_json(self, path, payload, *, correlation_id):
+            return httpx.Response(200, json={"status": "ok"})
+
+    malformed_client, _ = make_client(MalformedFake())
+    with malformed_client:
+        assert malformed_client.post("/v1/rag/query", json={"query": "alpha"}, headers=AUTH).status_code == 502

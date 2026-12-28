@@ -1,0 +1,189 @@
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from admin_ui.config import Settings
+from admin_ui.gateway_client import GatewayClientTimeout
+from admin_ui.main import create_app
+
+API_KEY = "test-admin-gateway-key-012345678901234567890123"
+
+
+def make_settings(*, rate_limit=50, max_request_bytes=16384):
+    return Settings(
+        admin_ui_host="127.0.0.1",
+        admin_ui_container_port=8000,
+        admin_ui_log_level="INFO",
+        admin_ui_gateway_base_url="http://gateway.test",
+        admin_ui_gateway_api_key=API_KEY,
+        admin_ui_gateway_correlation_id_header="X-Correlation-ID",
+        admin_ui_max_request_bytes=max_request_bytes,
+        admin_ui_rate_limit_requests=rate_limit,
+        admin_ui_rate_limit_window_seconds=60,
+        admin_ui_gateway_connect_timeout_ms=100,
+        admin_ui_gateway_read_timeout_ms=1000,
+        admin_ui_gateway_write_timeout_ms=100,
+        admin_ui_gateway_pool_timeout_ms=100,
+        admin_ui_ready_timeout_ms=100,
+    )
+
+
+class FakeGatewayClient:
+    def __init__(self, responses=None, error=None):
+        self.requests = []
+        self.responses = responses or {}
+        self.error = error
+        self.closed = False
+
+    async def aclose(self):
+        self.closed = True
+
+    async def get(self, path, *, correlation_id):
+        self.requests.append(("GET", path, None, correlation_id))
+        if self.error:
+            raise self.error
+        return self.responses.get(("GET", path), httpx.Response(200, json={"status": "ok"}))
+
+    async def post(self, path, payload, *, correlation_id):
+        self.requests.append(("POST", path, payload, correlation_id))
+        if self.error:
+            raise self.error
+        return self.responses.get(("POST", path), httpx.Response(200, json={"status": "ok", "correlation_id": correlation_id}))
+
+    async def checkpoint(self, thread_id, *, correlation_id):
+        return await self.get(f"/v1/agent/checkpoints/{thread_id}", correlation_id=correlation_id)
+
+
+def client_with(fake, **kwargs):
+    settings = make_settings(**kwargs)
+    app = create_app(settings, gateway_client_factory=lambda _settings: fake)
+    return TestClient(app)
+
+
+def test_healthz_is_unauthenticated_and_security_headers_present():
+    fake = FakeGatewayClient()
+    with client_with(fake) as client:
+        response = client.get("/healthz")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+    assert response.headers["content-security-policy"].startswith("default-src 'self'")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert "x-correlation-id" in response.headers
+
+
+def test_run_proxy_contract_injects_correlation_and_uses_server_side_key_only():
+    correlation = "corr-admin-0001"
+    fake = FakeGatewayClient()
+    with client_with(fake) as client:
+        response = client.post("/api/run", json={"query": "test query", "thread_id": "thread-admin-0001", "correlation_id": correlation})
+    assert response.status_code == 200
+    method, path, payload, upstream_correlation = fake.requests[0]
+    assert (method, path) == ("POST", "/v1/run")
+    assert payload == {"query": "test query", "thread_id": "thread-admin-0001", "correlation_id": correlation}
+    assert upstream_correlation == correlation
+    assert API_KEY not in response.text
+
+
+def test_run_proxy_generates_missing_correlation():
+    fake = FakeGatewayClient()
+    with client_with(fake) as client:
+        response = client.post("/api/run", json={"query": "test query"})
+    assert response.status_code == 200
+    _, _, payload, upstream_correlation = fake.requests[0]
+    assert payload["correlation_id"] == upstream_correlation
+    assert len(upstream_correlation) == 36
+
+
+def test_rag_proxy_contracts():
+    correlation = "corr-rag-admin-1"
+    fake = FakeGatewayClient()
+    with client_with(fake) as client:
+        ingest = client.post("/api/rag/ingest", json={"text": "document", "thread_id": "thread-rag-0001", "correlation_id": correlation})
+        query = client.post("/api/rag/query", json={"query": "document", "limit": 3, "correlation_id": correlation})
+        status = client.get("/api/rag/status")
+    assert ingest.status_code == query.status_code == status.status_code == 200
+    assert fake.requests[0][1] == "/v1/rag/ingest"
+    assert fake.requests[0][2]["correlation_id"] == correlation
+    assert fake.requests[1][1] == "/v1/rag/query"
+    assert fake.requests[1][2] == {"query": "document", "limit": 3, "correlation_id": correlation}
+    assert fake.requests[2][:2] == ("GET", "/v1/rag/status")
+
+
+def test_ingest_requires_exactly_one_source():
+    fake = FakeGatewayClient()
+    with client_with(fake) as client:
+        both = client.post("/api/rag/ingest", json={"text": "x", "source_url": "https://example.com"})
+        neither = client.post("/api/rag/ingest", json={})
+    assert both.status_code == 422
+    assert neither.status_code == 422
+    assert fake.requests == []
+
+
+def test_checkpoint_proxy_contract_and_thread_validation():
+    fake = FakeGatewayClient()
+    with client_with(fake) as client:
+        valid = client.get("/api/checkpoints/thread-checkpoint-1")
+        invalid = client.get("/api/checkpoints/bad%20thread")
+    assert valid.status_code == 200
+    assert invalid.status_code == 422
+    assert fake.requests[0][:2] == ("GET", "/v1/agent/checkpoints/thread-checkpoint-1")
+
+
+def test_upstream_errors_are_sanitized_and_timeout_maps_to_504():
+    bad = httpx.Response(500, text="secret upstream detail")
+    fake = FakeGatewayClient(responses={("POST", "/v1/run"): bad})
+    with client_with(fake) as client:
+        response = client.post("/api/run", json={"query": "test"})
+    assert response.status_code == 502
+    assert response.json() == {"detail": "gateway operation failed"}
+    assert "secret upstream detail" not in response.text
+
+    timeout_fake = FakeGatewayClient(error=GatewayClientTimeout("timeout"))
+    with client_with(timeout_fake) as client:
+        response = client.post("/api/run", json={"query": "test"})
+    assert response.status_code == 504
+
+
+def test_rate_limit_and_size_limit():
+    fake = FakeGatewayClient()
+    with client_with(fake, rate_limit=1) as client:
+        first = client.post("/api/run", json={"query": "one"})
+        second = client.post("/api/run", json={"query": "two"})
+    assert first.status_code == 200
+    assert second.status_code == 429
+
+    fake = FakeGatewayClient()
+    with client_with(fake, max_request_bytes=1024) as client:
+        response = client.post("/api/run", content="x" * 2048, headers={"Content-Type": "application/json"})
+    assert response.status_code == 413
+
+
+def test_static_assets_do_not_embed_gateway_secret():
+    fake = FakeGatewayClient()
+    with client_with(fake) as client:
+        index = client.get("/")
+        script = client.get("/static/app.js")
+    assert index.status_code == script.status_code == 200
+    assert API_KEY not in index.text
+    assert API_KEY not in script.text
+    assert "GATEWAY_API_KEY" not in index.text + script.text
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("admin_ui_gateway_api_key", "short"),
+        ("admin_ui_host", "not-an-ip"),
+        ("admin_ui_gateway_base_url", "http://user:pass@gateway.test"),
+        ("admin_ui_max_request_bytes", 100),
+        ("admin_ui_rate_limit_requests", 0),
+        ("admin_ui_ready_timeout_ms", 0),
+    ],
+)
+def test_invalid_required_settings_fail_fast(field, value):
+    values = make_settings().model_dump()
+    values[field] = value
+    with pytest.raises(ValidationError):
+        Settings(**values)

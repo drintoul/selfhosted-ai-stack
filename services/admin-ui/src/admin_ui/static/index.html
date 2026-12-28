@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Self-hosted AI Admin</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header>
+  <h1>Self-hosted AI Admin</h1>
+  <p>LAN-only operations console. Gateway credentials remain server-side.</p>
+</header>
+<nav>
+  <button class="tab active" data-tab="run">Run &amp; Trace</button>
+  <button class="tab" data-tab="rag">RAG Explorer</button>
+  <button class="tab" data-tab="status">Readiness &amp; Audit</button>
+</nav>
+<main>
+  <section id="run" class="panel active">
+    <form id="run-form">
+      <label>Query <textarea name="query" required maxlength="512" rows="3" placeholder="Ask the agent"></textarea></label>
+      <div class="grid"><label>Thread ID <input name="thread_id" minlength="8" maxlength="128"></label><label>Correlation ID <input name="correlation_id" minlength="8" maxlength="128"></label></div>
+      <button type="submit">Run agent</button>
+    </form>
+    <div id="run-summary" class="cards"></div>
+    <h2>Synthesis</h2><pre id="run-synthesis"></pre>
+    <h2>Step trace</h2><ol id="run-trace"></ol>
+    <h2>Raw response</h2><pre id="run-raw"></pre>
+  </section>
+  <section id="rag" class="panel">
+    <div class="columns">
+      <form id="ingest-form">
+        <h2>Ingest</h2>
+        <label><input type="radio" name="source_type" value="text" checked> Text</label>
+        <label><input type="radio" name="source_type" value="url"> URL</label>
+        <label>Text <textarea name="text" rows="5" maxlength="200000"></textarea></label>
+        <label>Source URL <input name="source_url" type="url" placeholder="https://example.com"></label>
+        <label>Thread ID <input name="thread_id" minlength="8" maxlength="128"></label>
+        <button type="submit">Ingest</button>
+        <pre id="ingest-result"></pre>
+      </form>
+      <form id="search-form">
+        <h2>Search</h2>
+        <label>Query <input name="query" required maxlength="512"></label>
+        <div class="grid"><label>Limit <input name="limit" type="number" min="1" max="20" value="5"></label><label>Score threshold <input name="score_threshold" type="number" min="0" max="1" step="0.01"></label></div>
+        <button type="submit">Search</button>
+        <div id="search-results"></div>
+      </form>
+    </div>
+    <button id="collection-refresh" type="button">Refresh collection status</button><pre id="collection-status"></pre>
+  </section>
+  <section id="status" class="panel">
+    <button id="status-refresh" type="button">Refresh readiness</button>
+    <pre id="status-output"></pre>
+    <form id="checkpoint-form">
+      <h2>Checkpoint audit</h2>
+      <label>Thread ID <input name="thread_id" required minlength="8" maxlength="128"></label>
+      <button type="submit">Lookup</button>
+    </form>
+    <pre id="checkpoint-output"></pre>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

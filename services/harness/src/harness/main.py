@@ -21,6 +21,7 @@ def create_app(settings: Settings, checkpointer_factory=open_postgres_checkpoint
         adapters = build_live_adapters(settings)
         checkpointer_resources = await checkpointer_factory(settings)
         app.state.checkpointer = checkpointer_resources.saver
+        app.state.postgres_pool = getattr(checkpointer_resources, "pool", None)
         app.state.inference_adapter = adapters.inference
         app.state.search_adapter = adapters.search
         app.state.scraper_adapter = adapters.scraper

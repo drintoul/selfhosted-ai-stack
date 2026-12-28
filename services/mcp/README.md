@@ -2,7 +2,7 @@
 
 `agent-mcp` is an ingress-facing Model Context Protocol adapter for the self-hosted agent harness. It is parallel to `agent-gateway`: MCP clients use this service, while REST clients use the gateway. Both protocol adapters remain single-homed on `ingress`; neither joins `inference`, `web_egress`, or `state`.
 
-The server exposes one deterministic tool, `run_agent_smoke`, which invokes `POST /v1/agent/smoke` on `agent-harness` directly. It intentionally does not expose separate search, scrape, browser, or RAG tools because the harness does not currently expose dedicated HTTP endpoints for those operations.
+The server exposes three deterministic tools: `run_agent_smoke`, `rag_ingest`, and `rag_search`. They invoke dedicated `agent-harness` endpoints directly. It intentionally does not expose separate search, scrape, browser, or destructive RAG-delete tools.
 
 ## Security boundary
 
@@ -92,6 +92,38 @@ docker run --rm --network ingress curlimages/curl:8.24.0 \
 ```
 
 Use an MCP client library for real tool discovery and invocation; session headers and protocol negotiation are client responsibilities.
+
+
+## Tool: `rag_ingest`
+
+Arguments:
+
+```json
+{
+  "text": "document text",
+  "source_url": null,
+  "thread_id": "optional-thread-id",
+  "correlation_id": "optional-correlation-id",
+  "metadata": {}
+}
+```
+
+Exactly one of `text` or `source_url` is required. Unknown fields are rejected before upstream invocation. The tool returns the harness ingestion result, including content hash, deterministic point IDs, upserted/deduplicated/overwritten counts, source adapter, and provenance metadata.
+
+## Tool: `rag_search`
+
+Arguments:
+
+```json
+{
+  "query": "search text",
+  "limit": 5,
+  "score_threshold": null,
+  "correlation_id": "optional-correlation-id"
+}
+```
+
+Returns vector-search hits with scores, chunk text, and provenance metadata. Unknown fields are rejected. Destructive RAG deletion is intentionally not exposed as an MCP tool.
 
 ## Configuration
 

@@ -6,31 +6,40 @@ from mcp.client import Client
 from mcp.shared.exceptions import MCPError
 
 from mcp_server.harness_client import HarnessClientError, HarnessClientTimeout
-from mcp_server.server import RUN_AGENT_SMOKE_TOOL, build_mcp_server
+from mcp_server.server import RAG_INGEST_TOOL, RAG_SEARCH_TOOL, RUN_AGENT_SMOKE_TOOL, build_mcp_server
 from tests.helpers import HarnessStub, ResponseStub, VALID_CORRELATION_ID, VALID_THREAD_ID
 
 
-async def call_tool(harness: HarnessStub, arguments: dict, **client_kwargs):
+async def call_tool(harness: HarnessStub, arguments: dict, tool_name=RUN_AGENT_SMOKE_TOOL, **client_kwargs):
     server = build_mcp_server(harness)
     async with Client(server, mode="legacy", **client_kwargs) as client:
-        return await client.call_tool(RUN_AGENT_SMOKE_TOOL, arguments)
+        return await client.call_tool(tool_name, arguments)
 
 
 @pytest.mark.anyio
-async def test_tool_list_exposes_exactly_one_closed_schema_tool():
+async def test_tool_list_exposes_exactly_three_closed_schema_tools():
     server = build_mcp_server(HarnessStub())
     async with Client(server, mode="legacy") as client:
         tools = await client.list_tools()
-    assert [tool.name for tool in tools.tools] == [RUN_AGENT_SMOKE_TOOL]
-    schema = tools.tools[0].input_schema
-    assert schema["type"] == "object"
-    assert schema["additionalProperties"] is False
-    assert schema["required"] == ["query"]
-    assert set(schema["properties"]) == {"query", "thread_id", "correlation_id"}
-    assert schema["properties"]["query"]["minLength"] == 1
-    assert schema["properties"]["query"]["maxLength"] == 512
-    assert "pattern" in str(schema["properties"]["correlation_id"])
-    assert "pattern" in str(schema["properties"]["thread_id"])
+    assert [tool.name for tool in tools.tools] == [RUN_AGENT_SMOKE_TOOL, RAG_INGEST_TOOL, RAG_SEARCH_TOOL]
+    by_name = {tool.name: tool.input_schema for tool in tools.tools}
+    assert all(schema["type"] == "object" for schema in by_name.values())
+    assert all(schema["additionalProperties"] is False for schema in by_name.values())
+
+    smoke = by_name[RUN_AGENT_SMOKE_TOOL]
+    assert smoke["required"] == ["query"]
+    assert set(smoke["properties"]) == {"query", "thread_id", "correlation_id"}
+    assert smoke["properties"]["query"]["minLength"] == 1
+    assert smoke["properties"]["query"]["maxLength"] == 512
+
+    ingest = by_name[RAG_INGEST_TOOL]
+    assert set(ingest["properties"]) == {"text", "source_url", "thread_id", "correlation_id", "metadata"}
+    assert "required" not in ingest or not ingest["required"]
+
+    search = by_name[RAG_SEARCH_TOOL]
+    assert search["required"] == ["query"]
+    assert set(search["properties"]) == {"query", "limit", "score_threshold", "correlation_id"}
+    assert search["properties"]["query"]["maxLength"] == 8192
 
 
 @pytest.mark.anyio
@@ -188,3 +197,134 @@ async def test_tool_logs_do_not_include_query_or_secret_material(caplog):
     assert secret_query not in combined
     assert "authorization" not in combined.lower()
     assert "bearer" not in combined.lower()
+
+
+@pytest.mark.anyio
+async def test_rag_ingest_text_happy_path_forwards_metadata_and_ids():
+    harness = HarnessStub()
+    result = await call_tool(
+        harness,
+        {
+            "text": "alpha document",
+            "thread_id": VALID_THREAD_ID,
+            "correlation_id": VALID_CORRELATION_ID,
+            "metadata": {"topic": "test"},
+        },
+        tool_name=RAG_INGEST_TOOL,
+    )
+    assert result.is_error is False
+    assert result.structured_content["status"] == "ok"
+    assert result.structured_content["content_hash"] == "a" * 64
+    call = harness.rag_calls[0]
+    assert call["path"] == "/v1/rag/ingest"
+    assert call["correlation_id"] == VALID_CORRELATION_ID
+    assert call["payload"] == {
+        "correlation_id": VALID_CORRELATION_ID,
+        "text": "alpha document",
+        "thread_id": VALID_THREAD_ID,
+        "metadata": {"topic": "test"},
+    }
+
+
+@pytest.mark.anyio
+async def test_rag_ingest_url_happy_path_forwards_url():
+    harness = HarnessStub()
+    result = await call_tool(
+        harness,
+        {"source_url": "https://example.com/page", "correlation_id": VALID_CORRELATION_ID},
+        tool_name=RAG_INGEST_TOOL,
+    )
+    assert result.is_error is False
+    assert harness.rag_calls[0]["payload"]["source_url"] == "https://example.com/page"
+    assert "text" not in harness.rag_calls[0]["payload"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"correlation_id": VALID_CORRELATION_ID},
+        {"text": "alpha", "source_url": "https://example.com", "correlation_id": VALID_CORRELATION_ID},
+    ],
+)
+async def test_rag_ingest_requires_exactly_one_source_before_upstream(arguments):
+    harness = HarnessStub()
+    result = await call_tool(harness, arguments, tool_name=RAG_INGEST_TOOL)
+    assert result.is_error is True
+    assert "exactly one" in result.content[0].text
+    assert harness.rag_calls == []
+
+
+@pytest.mark.anyio
+async def test_rag_search_forwards_limit_threshold_and_correlation():
+    harness = HarnessStub()
+    result = await call_tool(
+        harness,
+        {"query": "alpha", "limit": 3, "score_threshold": 0.5, "correlation_id": VALID_CORRELATION_ID},
+        tool_name=RAG_SEARCH_TOOL,
+    )
+    assert result.is_error is False
+    assert result.structured_content["hits"][0]["score"] == 0.91
+    call = harness.rag_calls[0]
+    assert call["path"] == "/v1/rag/query"
+    assert call["payload"] == {
+        "query": "alpha",
+        "limit": 3,
+        "correlation_id": VALID_CORRELATION_ID,
+        "score_threshold": 0.5,
+    }
+
+
+@pytest.mark.anyio
+async def test_rag_search_omitted_correlation_is_generated_before_upstream():
+    harness = HarnessStub()
+    result = await call_tool(harness, {"query": "alpha"}, tool_name=RAG_SEARCH_TOOL)
+    assert result.is_error is False
+    call = harness.rag_calls[0]
+    generated = call["correlation_id"]
+    uuid.UUID(generated)
+    assert call["payload"]["correlation_id"] == generated
+    assert call["payload"]["limit"] == 5
+    assert "score_threshold" not in call["payload"]
+
+
+@pytest.mark.anyio
+async def test_rag_extra_arguments_are_protocol_errors_and_never_reach_upstream():
+    harness = HarnessStub()
+    server = build_mcp_server(harness)
+    async with Client(server, mode="legacy") as client:
+        with pytest.raises(MCPError) as exc_info:
+            await client.call_tool(
+                RAG_SEARCH_TOOL,
+                {"query": "q", "correlation_id": VALID_CORRELATION_ID, "extra": True},
+            )
+    assert exc_info.value.code == -32602
+    assert harness.rag_calls == []
+
+
+@pytest.mark.anyio
+async def test_rag_upstream_errors_and_malformed_results_are_sanitized():
+    timeout = HarnessStub(rag_exception=HarnessClientTimeout("raw timeout http://internal-upstream"))
+    result = await call_tool(timeout, {"query": "q", "correlation_id": VALID_CORRELATION_ID}, tool_name=RAG_SEARCH_TOOL)
+    assert result.is_error is True
+    assert "harness RAG operation timed out" in result.content[0].text
+    assert "internal-upstream" not in result.content[0].text
+
+    malformed = HarnessStub(rag_response=ResponseStub(status_code=200, malformed_json=True))
+    result = await call_tool(malformed, {"query": "q", "correlation_id": VALID_CORRELATION_ID}, tool_name=RAG_SEARCH_TOOL)
+    assert result.is_error is True
+    assert "harness returned malformed RAG operation result" in result.content[0].text
+
+
+@pytest.mark.anyio
+async def test_rag_mismatched_upstream_correlation_is_rejected():
+    bad_payload = {
+        "status": "ok",
+        "collection": "harness_documents",
+        "correlation_id": "mismatch-12345678",
+        "hits": [],
+    }
+    harness = HarnessStub(rag_response=ResponseStub(status_code=200, payload=bad_payload))
+    result = await call_tool(harness, {"query": "q", "correlation_id": VALID_CORRELATION_ID}, tool_name=RAG_SEARCH_TOOL)
+    assert result.is_error is True
+    assert "harness returned mismatched correlation ID" in result.content[0].text

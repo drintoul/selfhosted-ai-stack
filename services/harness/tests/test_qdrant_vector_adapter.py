@@ -9,7 +9,7 @@ import pytest
 from harness.adapters.inference import InferenceAdapter
 from harness.adapters.qdrant import QdrantVectorAdapter, QdrantVectorError
 from harness.contracts.v1.inference import EmbeddingResponse, InferenceResponse
-from harness.contracts.v1.vector import VectorDocument, VectorSearchRequest, VectorUpsertRequest
+from harness.contracts.v1.vector import VectorDeleteRequest, VectorDocument, VectorSearchRequest, VectorUpsertRequest
 
 CID = "vector-test-0001"
 COLLECTION = "harness_test"
@@ -95,7 +95,7 @@ def test_upsert_embeds_infers_dimensions_creates_collection_and_propagates_corre
     point = points_payload["points"][0]
     assert point["id"] == response.ids[0]
     assert point["vector"] == [0.1, 0.2]
-    assert point["payload"] == {"text": "first document", "metadata": {"source": "unit-test"}}
+    assert point["payload"] == {"text": "first document", "source": "unit-test"}
     assert seen[2].url.params["wait"] == "true"
     for outbound in seen:
         assert outbound.headers["api-key"] == "test-qdrant-key"
@@ -178,7 +178,7 @@ def test_search_embeds_query_and_normalizes_hits():
                     {
                         "id": hit_id,
                         "score": 0.91,
-                        "payload": {"text": "matched text", "metadata": {"source": "unit-test"}},
+                        "payload": {"text": "matched text", "source": "unit-test"},
                     }
                 ],
             },
@@ -242,3 +242,116 @@ def test_retryable_qdrant_error_is_retried_within_bound():
     response = asyncio.run(adapter.search_text(VectorSearchRequest(query="query", limit=1, correlation_id=CID)))
     assert response.hits == []
     assert calls == 2
+
+
+def test_upsert_rejects_reserved_text_metadata_key_before_write():
+    def handler(request):
+        raise AssertionError("qdrant should not be called")
+
+    adapter = make_adapter(handler)
+    request = VectorUpsertRequest(documents=[VectorDocument(text="text", metadata={"text": "collision"})], correlation_id=CID)
+    with pytest.raises(QdrantVectorError, match="reserved"):
+        asyncio.run(adapter.upsert_texts(request))
+
+
+def test_collection_status_parses_existing_collection_without_creating_it():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "status": "ok",
+                "result": {
+                    "points_count": 7,
+                    "config": {"params": {"vectors": {"size": 2, "distance": "Cosine"}}},
+                },
+            },
+        )
+
+    adapter = make_adapter(handler)
+    response = asyncio.run(adapter.collection_status(correlation_id=CID))
+    assert response.exists is True
+    assert response.points_count == 7
+    assert response.vector_size == 2
+    assert response.distance == "Cosine"
+    assert [request.method for request in seen] == ["GET"]
+    assert seen[0].headers["api-key"] == "test-qdrant-key"
+
+
+def test_collection_status_missing_collection_is_false():
+    def handler(request):
+        return httpx.Response(404, json={"status": "error"})
+
+    adapter = make_adapter(handler)
+    response = asyncio.run(adapter.collection_status(correlation_id=CID))
+    assert response.exists is False
+    assert response.points_count is None
+
+
+def test_get_point_payloads_maps_existing_ids():
+    first = str(uuid.uuid4())
+    missing = str(uuid.uuid4())
+
+    def handler(request):
+        payload = json.loads(request.content)
+        assert payload == {"ids": [first, missing], "with_payload": True, "with_vector": False}
+        return httpx.Response(
+            200,
+            json={"status": "ok", "result": [{"id": first, "payload": {"content_hash": "abc", "text": "chunk"}}]},
+        )
+
+    adapter = make_adapter(handler)
+    payloads = asyncio.run(adapter.get_point_payloads([first, missing], correlation_id=CID))
+    assert payloads == {first: {"content_hash": "abc", "text": "chunk"}}
+
+
+def test_delete_point_ids_uses_wait_and_idempotent_empty_batch():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json=completed())
+
+    adapter = make_adapter(handler)
+    point_id = str(uuid.uuid4())
+    response = asyncio.run(adapter.delete_point_ids([point_id], correlation_id=CID))
+    assert response.status == "completed"
+    payload = json.loads(seen[0].content)
+    assert payload == {"points": [point_id]}
+    assert seen[0].url.params["wait"] == "true"
+    assert seen[0].headers["X-Correlation-ID"] == CID
+
+    empty = asyncio.run(adapter.delete_point_ids([], correlation_id=CID))
+    assert empty.status == "completed"
+    assert len(seen) == 1
+
+
+def test_delete_by_metadata_maps_and_combines_exact_match_selectors():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json=completed())
+
+    adapter = make_adapter(handler)
+    response = asyncio.run(
+        adapter.delete_by_metadata(
+            VectorDeleteRequest(
+                selector={"content_hash": "a" * 64, "thread_id": "thread-0001"},
+                correlation_id=CID,
+            )
+        )
+    )
+    assert response.status == "completed"
+    payload = json.loads(seen[0].content)
+    assert payload == {
+        "filter": {
+            "must": [
+                {"key": "content_hash", "match": {"value": "a" * 64}},
+                {"key": "thread_id", "match": {"value": "thread-0001"}},
+            ]
+        }
+    }
+    assert seen[0].url.params["wait"] == "true"

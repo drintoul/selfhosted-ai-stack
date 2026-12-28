@@ -55,6 +55,41 @@ def smoke_payload(*, query: str, correlation_id: str, thread_id: str = VALID_THR
     }
 
 
+def rag_ingest_payload(*, correlation_id: str, source_url=None) -> dict:
+    return {
+        "status": "ok",
+        "collection": "harness_documents",
+        "correlation_id": correlation_id,
+        "thread_id": VALID_THREAD_ID,
+        "source_type": "url" if source_url else "text",
+        "source_url": source_url,
+        "source_adapter": "scrape" if source_url else "none",
+        "content_hash": "a" * 64,
+        "input_chunk_count": 1,
+        "upserted_count": 1,
+        "deduplicated_count": 0,
+        "overwritten_count": 0,
+        "point_ids": ["123e4567-e89b-42d3-a456-426614174000"],
+        "ingested_at": "2026-12-28T00:00:00.000Z",
+    }
+
+
+def rag_search_payload(*, correlation_id: str) -> dict:
+    return {
+        "status": "ok",
+        "collection": "harness_documents",
+        "correlation_id": correlation_id,
+        "hits": [
+            {
+                "id": "123e4567-e89b-42d3-a456-426614174000",
+                "score": 0.91,
+                "text": "matched chunk",
+                "metadata": {"content_hash": "a" * 64, "source_url": "https://example.com"},
+            }
+        ],
+    }
+
+
 class ResponseStub:
     def __init__(self, *, status_code: int = 200, payload: dict | None = None, malformed_json: bool = False) -> None:
         self.status_code = status_code
@@ -76,13 +111,18 @@ class HarnessStub:
         health_response: ResponseStub | None = None,
         health_exception: Exception | None = None,
         mismatch_correlation: bool = False,
+        rag_exception: Exception | None = None,
+        rag_response: ResponseStub | None = None,
     ) -> None:
         self.response = response
         self.smoke_exception = smoke_exception
         self.health_response = health_response or ResponseStub(payload={"status": "ok"})
         self.health_exception = health_exception
         self.mismatch_correlation = mismatch_correlation
+        self.rag_exception = rag_exception
+        self.rag_response = rag_response
         self.smoke_calls: list[dict] = []
+        self.rag_calls: list[dict] = []
         self.health_calls = 0
         self.closed = False
 
@@ -100,6 +140,18 @@ class HarnessStub:
                 thread_id=payload.get("thread_id", VALID_THREAD_ID),
             )
         )
+
+    async def post_json(self, path: str, payload: dict, *, correlation_id: str):
+        self.rag_calls.append({"path": path, "payload": dict(payload), "correlation_id": correlation_id})
+        if self.rag_exception is not None:
+            raise self.rag_exception
+        if self.rag_response is not None:
+            return self.rag_response
+        if path == "/v1/rag/ingest":
+            return ResponseStub(payload=rag_ingest_payload(correlation_id=correlation_id, source_url=payload.get("source_url")))
+        if path == "/v1/rag/query":
+            return ResponseStub(payload=rag_search_payload(correlation_id=correlation_id))
+        return ResponseStub(status_code=404, payload={"detail": "unknown path"})
 
     async def health(self):
         self.health_calls += 1

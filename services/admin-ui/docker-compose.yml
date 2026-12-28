@@ -1,0 +1,134 @@
+services:
+  admin-ui:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?Set PYTHON_IMAGE in .env}
+    image: ${ADMIN_UI_IMAGE:?Set ADMIN_UI_IMAGE in .env}
+    container_name: ${ADMIN_UI_CONTAINER_NAME:?Set ADMIN_UI_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cpus: ${ADMIN_UI_CPUS:?Set ADMIN_UI_CPUS in .env}
+    mem_limit: ${ADMIN_UI_MEMORY:?Set ADMIN_UI_MEMORY in .env}
+    pids_limit: ${ADMIN_UI_PIDS_LIMIT:?Set ADMIN_UI_PIDS_LIMIT in .env}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=${ADMIN_UI_TMP_SIZE:?Set ADMIN_UI_TMP_SIZE in .env},mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      ADMIN_UI_HOST: ${ADMIN_UI_HOST:?Set ADMIN_UI_HOST in .env}
+      ADMIN_UI_CONTAINER_PORT: ${ADMIN_UI_CONTAINER_PORT:?Set ADMIN_UI_CONTAINER_PORT in .env}
+      ADMIN_UI_LOG_LEVEL: ${ADMIN_UI_LOG_LEVEL:?Set ADMIN_UI_LOG_LEVEL in .env}
+      ADMIN_UI_GATEWAY_BASE_URL: ${ADMIN_UI_GATEWAY_BASE_URL:?Set ADMIN_UI_GATEWAY_BASE_URL in .env}
+      ADMIN_UI_GATEWAY_API_KEY: ${ADMIN_UI_GATEWAY_API_KEY:?Set ADMIN_UI_GATEWAY_API_KEY in .env}
+      ADMIN_UI_GATEWAY_CORRELATION_ID_HEADER: ${ADMIN_UI_GATEWAY_CORRELATION_ID_HEADER:?Set ADMIN_UI_GATEWAY_CORRELATION_ID_HEADER in .env}
+      ADMIN_UI_MAX_REQUEST_BYTES: ${ADMIN_UI_MAX_REQUEST_BYTES:?Set ADMIN_UI_MAX_REQUEST_BYTES in .env}
+      ADMIN_UI_RATE_LIMIT_REQUESTS: ${ADMIN_UI_RATE_LIMIT_REQUESTS:?Set ADMIN_UI_RATE_LIMIT_REQUESTS in .env}
+      ADMIN_UI_RATE_LIMIT_WINDOW_SECONDS: ${ADMIN_UI_RATE_LIMIT_WINDOW_SECONDS:?Set ADMIN_UI_RATE_LIMIT_WINDOW_SECONDS in .env}
+      ADMIN_UI_GATEWAY_CONNECT_TIMEOUT_MS: ${ADMIN_UI_GATEWAY_CONNECT_TIMEOUT_MS:?Set ADMIN_UI_GATEWAY_CONNECT_TIMEOUT_MS in .env}
+      ADMIN_UI_GATEWAY_READ_TIMEOUT_MS: ${ADMIN_UI_GATEWAY_READ_TIMEOUT_MS:?Set ADMIN_UI_GATEWAY_READ_TIMEOUT_MS in .env}
+      ADMIN_UI_GATEWAY_WRITE_TIMEOUT_MS: ${ADMIN_UI_GATEWAY_WRITE_TIMEOUT_MS:?Set ADMIN_UI_GATEWAY_WRITE_TIMEOUT_MS in .env}
+      ADMIN_UI_GATEWAY_POOL_TIMEOUT_MS: ${ADMIN_UI_GATEWAY_POOL_TIMEOUT_MS:?Set ADMIN_UI_GATEWAY_POOL_TIMEOUT_MS in .env}
+      ADMIN_UI_READY_TIMEOUT_MS: ${ADMIN_UI_READY_TIMEOUT_MS:?Set ADMIN_UI_READY_TIMEOUT_MS in .env}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ['ADMIN_UI_CONTAINER_PORT']+'/healthz', timeout=2).close()"
+      interval: ${ADMIN_UI_HEALTHCHECK_INTERVAL:?Set ADMIN_UI_HEALTHCHECK_INTERVAL in .env}
+      timeout: ${ADMIN_UI_HEALTHCHECK_TIMEOUT:?Set ADMIN_UI_HEALTHCHECK_TIMEOUT in .env}
+      retries: ${ADMIN_UI_HEALTHCHECK_RETRIES:?Set ADMIN_UI_HEALTHCHECK_RETRIES in .env}
+      start_period: ${ADMIN_UI_HEALTHCHECK_START_PERIOD:?Set ADMIN_UI_HEALTHCHECK_START_PERIOD in .env}
+    networks:
+      ingress:
+        aliases:
+          - ${ADMIN_UI_NETWORK_ALIAS:?Set ADMIN_UI_NETWORK_ALIAS in .env}
+
+
+  admin-ui-edge:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?Set PYTHON_IMAGE in .env}
+    image: ${ADMIN_UI_EDGE_IMAGE:?Set ADMIN_UI_EDGE_IMAGE in .env}
+    container_name: ${ADMIN_UI_EDGE_CONTAINER_NAME:?Set ADMIN_UI_EDGE_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    command: ["python", "-m", "admin_ui.edge"]
+    cpus: ${ADMIN_UI_EDGE_CPUS:?Set ADMIN_UI_EDGE_CPUS in .env}
+    mem_limit: ${ADMIN_UI_EDGE_MEMORY:?Set ADMIN_UI_EDGE_MEMORY in .env}
+    pids_limit: ${ADMIN_UI_EDGE_PIDS_LIMIT:?Set ADMIN_UI_EDGE_PIDS_LIMIT in .env}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=${ADMIN_UI_TMP_SIZE:?Set ADMIN_UI_TMP_SIZE in .env},mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      ADMIN_UI_EDGE_HOST: ${ADMIN_UI_EDGE_HOST:?Set ADMIN_UI_EDGE_HOST in .env}
+      ADMIN_UI_EDGE_CONTAINER_PORT: ${ADMIN_UI_EDGE_CONTAINER_PORT:?Set ADMIN_UI_EDGE_CONTAINER_PORT in .env}
+      ADMIN_UI_EDGE_TARGET_HOST: ${ADMIN_UI_EDGE_TARGET_HOST:?Set ADMIN_UI_EDGE_TARGET_HOST in .env}
+      ADMIN_UI_EDGE_TARGET_PORT: ${ADMIN_UI_EDGE_TARGET_PORT:?Set ADMIN_UI_EDGE_TARGET_PORT in .env}
+      ADMIN_UI_EDGE_MAX_CONNECTIONS: ${ADMIN_UI_EDGE_MAX_CONNECTIONS:?Set ADMIN_UI_EDGE_MAX_CONNECTIONS in .env}
+      ADMIN_UI_EDGE_IDLE_TIMEOUT_MS: ${ADMIN_UI_EDGE_IDLE_TIMEOUT_MS:?Set ADMIN_UI_EDGE_IDLE_TIMEOUT_MS in .env}
+    ports:
+      - ${ADMIN_UI_PUBLISH_HOST:?Set ADMIN_UI_PUBLISH_HOST in .env}:${ADMIN_UI_PUBLISH_PORT:?Set ADMIN_UI_PUBLISH_PORT in .env}:${ADMIN_UI_EDGE_CONTAINER_PORT:?Set ADMIN_UI_EDGE_CONTAINER_PORT in .env}/tcp
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ['ADMIN_UI_EDGE_CONTAINER_PORT']+'/healthz', timeout=2).close()"
+      interval: ${ADMIN_UI_HEALTHCHECK_INTERVAL:?Set ADMIN_UI_HEALTHCHECK_INTERVAL in .env}
+      timeout: ${ADMIN_UI_HEALTHCHECK_TIMEOUT:?Set ADMIN_UI_HEALTHCHECK_TIMEOUT in .env}
+      retries: ${ADMIN_UI_HEALTHCHECK_RETRIES:?Set ADMIN_UI_HEALTHCHECK_RETRIES in .env}
+      start_period: ${ADMIN_UI_HEALTHCHECK_START_PERIOD:?Set ADMIN_UI_HEALTHCHECK_START_PERIOD in .env}
+    networks:
+      ingress: {}
+      admin_edge:
+        aliases:
+          - ${ADMIN_UI_EDGE_NETWORK_ALIAS:?Set ADMIN_UI_EDGE_NETWORK_ALIAS in .env}
+    depends_on:
+      admin-ui:
+        condition: service_healthy
+
+  admin-ui-test:
+    profiles:
+      - test
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?Set PYTHON_IMAGE in .env}
+    image: ${ADMIN_UI_TEST_IMAGE:?Set ADMIN_UI_TEST_IMAGE in .env}
+    container_name: ${ADMIN_UI_TEST_CONTAINER_NAME:?Set ADMIN_UI_TEST_CONTAINER_NAME in .env}
+    init: true
+    read_only: true
+    network_mode: none
+    cpus: ${ADMIN_UI_CPUS:?Set ADMIN_UI_CPUS in .env}
+    mem_limit: ${ADMIN_UI_MEMORY:?Set ADMIN_UI_MEMORY in .env}
+    pids_limit: ${ADMIN_UI_PIDS_LIMIT:?Set ADMIN_UI_PIDS_LIMIT in .env}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=${ADMIN_UI_TMP_SIZE:?Set ADMIN_UI_TMP_SIZE in .env},mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  ingress:
+    external: true
+    name: ${NETWORK_INGRESS:?Set NETWORK_INGRESS in .env}
+  admin_edge:
+    external: true
+    name: ${NETWORK_ADMIN_EDGE:?Set NETWORK_ADMIN_EDGE in .env}

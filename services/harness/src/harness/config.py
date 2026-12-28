@@ -78,6 +78,13 @@ class Settings(BaseSettings):
     qdrant_pool_timeout_ms: int
     qdrant_max_retries: int
     qdrant_retry_backoff_ms: int
+    rag_max_source_chars: int
+    rag_chunk_chars: int
+    rag_chunk_overlap_chars: int
+    rag_max_chunks: int
+    rag_scrape_timeout_ms: int
+    rag_browser_timeout_ms: int
+    rag_browser_wait_after_load_ms: int
 
     @field_validator("harness_host")
     @classmethod
@@ -323,10 +330,55 @@ class Settings(BaseSettings):
             raise ValueError(f"QDRANT_DISTANCE must be one of {sorted(allowed)}")
         return value
 
+
+    @field_validator("rag_max_source_chars")
+    @classmethod
+    def rag_max_source_chars_must_be_bounded(cls, value: int) -> int:
+        if not 1024 <= value <= 200000:
+            raise ValueError("RAG_MAX_SOURCE_CHARS must be between 1024 and 200000")
+        return value
+
+    @field_validator("rag_chunk_chars")
+    @classmethod
+    def rag_chunk_chars_must_be_bounded(cls, value: int) -> int:
+        if not 200 <= value <= 16384:
+            raise ValueError("RAG_CHUNK_CHARS must be between 200 and 16384")
+        return value
+
+    @field_validator("rag_chunk_overlap_chars")
+    @classmethod
+    def rag_chunk_overlap_must_be_bounded(cls, value: int) -> int:
+        if not 0 <= value <= 4096:
+            raise ValueError("RAG_CHUNK_OVERLAP_CHARS must be between 0 and 4096")
+        return value
+
+    @field_validator("rag_max_chunks")
+    @classmethod
+    def rag_max_chunks_must_be_bounded(cls, value: int) -> int:
+        if not 1 <= value <= 128:
+            raise ValueError("RAG_MAX_CHUNKS must be between 1 and 128")
+        return value
+
+    @field_validator("rag_scrape_timeout_ms", "rag_browser_timeout_ms")
+    @classmethod
+    def rag_timeouts_must_be_bounded(cls, value: int) -> int:
+        if not 1 <= value <= 120000:
+            raise ValueError("RAG extraction timeouts must be between 1 and 120000 milliseconds")
+        return value
+
+    @field_validator("rag_browser_wait_after_load_ms")
+    @classmethod
+    def rag_browser_wait_must_be_bounded(cls, value: int) -> int:
+        if not 0 <= value <= 30000:
+            raise ValueError("RAG_BROWSER_WAIT_AFTER_LOAD_MS must be between 0 and 30000")
+        return value
+
     @model_validator(mode="after")
     def postgres_pool_bounds_are_consistent(self):
         if self.postgres_pool_min_size > self.postgres_pool_max_size:
             raise ValueError("POSTGRES_POOL_MIN_SIZE must not exceed POSTGRES_POOL_MAX_SIZE")
+        if self.rag_chunk_overlap_chars >= self.rag_chunk_chars:
+            raise ValueError("RAG_CHUNK_OVERLAP_CHARS must be smaller than RAG_CHUNK_CHARS")
         return self
 
 

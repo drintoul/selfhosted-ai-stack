@@ -1,0 +1,129 @@
+import uuid
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+from admin_ui.contracts import RagIngestRequest, RagQueryRequest, RunRequest, safe_thread_id
+from admin_ui.gateway_client import GatewayClientError, GatewayClientTimeout
+
+router = APIRouter()
+
+
+def rate_limit(request: Request) -> None:
+    settings = request.app.state.settings
+    key = request.client.host if request.client else "unknown"
+    allowed, retry_after = request.app.state.rate_limiter.check(key)
+    if not allowed:
+        raise HTTPException(status_code=429, detail="rate limit exceeded", headers={"Retry-After": str(retry_after)})
+
+
+def correlation_for(payload: BaseModel | None, request: Request) -> str:
+    supplied = getattr(payload, "correlation_id", None) if payload is not None else None
+    correlation_id = supplied or str(uuid.uuid4())
+    request.state.correlation_id = correlation_id
+    return correlation_id
+
+
+async def upstream_json(request: Request, method: str, path: str, payload: dict | None, correlation_id: str):
+    client = request.app.state.gateway_client
+    try:
+        if method == "POST":
+            response = await client.post(path, payload or {}, correlation_id=correlation_id)
+        else:
+            response = await client.get(path, correlation_id=correlation_id)
+    except GatewayClientTimeout as exc:
+        raise HTTPException(status_code=504, detail="gateway operation timed out") from exc
+    except GatewayClientError as exc:
+        raise HTTPException(status_code=502, detail="gateway operation unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="gateway operation failed")
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="gateway returned malformed JSON") from exc
+
+
+@router.get("/healthz")
+def healthz() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@router.get("/api/status")
+async def status(request: Request):
+    rate_limit(request)
+    client = request.app.state.gateway_client
+    correlation_id = correlation_for(None, request)
+    result = {"status": "ok", "gateway": {"available": False}, "rag": {"available": False}}
+    try:
+        ready = await client.get("/readyz", correlation_id=correlation_id)
+        result["gateway"] = {"available": ready.status_code == 200, "status_code": ready.status_code}
+        if ready.status_code == 200:
+            result["gateway"].update(ready.json())
+    except (GatewayClientError, ValueError):
+        result["gateway"] = {"available": False}
+    try:
+        rag = await client.get("/v1/rag/status", correlation_id=correlation_id)
+        result["rag"] = {"available": rag.status_code == 200, "status_code": rag.status_code}
+        if rag.status_code == 200:
+            result["rag"].update(rag.json())
+    except (GatewayClientError, ValueError):
+        result["rag"] = {"available": False}
+    if not result["gateway"]["available"]:
+        result["status"] = "degraded"
+    return result
+
+
+@router.post("/api/run")
+async def run(payload: RunRequest, request: Request):
+    rate_limit(request)
+    correlation_id = correlation_for(payload, request)
+    body = payload.model_dump(mode="json", exclude_none=True)
+    body["correlation_id"] = correlation_id
+    return await upstream_json(request, "POST", "/v1/run", body, correlation_id)
+
+
+@router.post("/api/rag/ingest")
+async def rag_ingest(payload: RagIngestRequest, request: Request):
+    rate_limit(request)
+    correlation_id = correlation_for(payload, request)
+    body = payload.model_dump(mode="json", exclude_none=True)
+    body["correlation_id"] = correlation_id
+    return await upstream_json(request, "POST", "/v1/rag/ingest", body, correlation_id)
+
+
+@router.post("/api/rag/query")
+async def rag_query(payload: RagQueryRequest, request: Request):
+    rate_limit(request)
+    correlation_id = correlation_for(payload, request)
+    body = payload.model_dump(mode="json", exclude_none=True)
+    body["correlation_id"] = correlation_id
+    return await upstream_json(request, "POST", "/v1/rag/query", body, correlation_id)
+
+
+@router.get("/api/rag/status")
+async def rag_status(request: Request):
+    rate_limit(request)
+    correlation_id = correlation_for(None, request)
+    return await upstream_json(request, "GET", "/v1/rag/status", None, correlation_id)
+
+
+@router.get("/api/checkpoints/{thread_id}")
+async def checkpoint(thread_id: str, request: Request):
+    rate_limit(request)
+    if not safe_thread_id(thread_id):
+        raise HTTPException(status_code=422, detail="thread ID format is invalid")
+    correlation_id = correlation_for(None, request)
+    client = request.app.state.gateway_client
+    try:
+        response = await client.checkpoint(thread_id, correlation_id=correlation_id)
+    except GatewayClientTimeout as exc:
+        raise HTTPException(status_code=504, detail="gateway operation timed out") from exc
+    except GatewayClientError as exc:
+        raise HTTPException(status_code=502, detail="gateway operation unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="gateway operation failed")
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="gateway returned malformed JSON") from exc

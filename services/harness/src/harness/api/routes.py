@@ -1,4 +1,5 @@
 import logging
+import re
 import uuid
 
 from fastapi import APIRouter, HTTPException, Request
@@ -11,10 +12,33 @@ from harness.agents.state import AgentInvokeRequest, AgentInvokeResponse
 from harness.logging import current_correlation_id
 from harness.policy.budgets import BudgetExceeded, ExecutionBudget
 from harness.policy.tools import ToolNotAllowedError
+from harness.contracts.v1.rag import (
+    CheckpointAuditResponse,
+    RagDeleteRequest,
+    RagDeleteResponse,
+    RagIngestRequest,
+    RagIngestResponse,
+    RagQueryRequest,
+    RagQueryResponse,
+    RagStatusResponse,
+)
+from harness.rag.pipeline import RagPipelineError, collection_status, delete_documents, ingest_document, query_documents
 from harness.smoke import run_smoke
 
 logger = logging.getLogger(__name__)
+
+
+def canonical_correlation_id(payload_correlation_id: str | None) -> str:
+    correlation_id = current_correlation_id()
+    if payload_correlation_id is not None and payload_correlation_id != correlation_id:
+        raise HTTPException(status_code=400, detail="correlation ID header and payload must match")
+    return payload_correlation_id or correlation_id
+
+
+def rag_http_error(exc: RagPipelineError) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail=str(exc))
 router = APIRouter()
+_SAFE_PATH_THREAD_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$")
 
 
 @router.get("/healthz")
@@ -102,4 +126,97 @@ async def invoke_smoke_graph(payload: SmokeInvokeRequest, request: Request) -> S
         browser_adapter=request.app.state.browser_adapter,
         inference_adapter=request.app.state.inference_adapter,
         checkpointer=request.app.state.checkpointer,
+    )
+
+
+
+@router.post("/v1/rag/ingest", response_model=RagIngestResponse)
+async def rag_ingest(payload: RagIngestRequest, request: Request) -> RagIngestResponse:
+    correlation_id = canonical_correlation_id(payload.correlation_id)
+    try:
+        return await ingest_document(
+            payload,
+            settings=request.app.state.settings,
+            scraper_adapter=request.app.state.scraper_adapter,
+            browser_adapter=request.app.state.browser_adapter,
+            vector_adapter=request.app.state.vector_adapter,
+            correlation_id=correlation_id,
+        )
+    except RagPipelineError as exc:
+        raise rag_http_error(exc) from exc
+
+
+@router.post("/v1/rag/query", response_model=RagQueryResponse)
+async def rag_query(payload: RagQueryRequest, request: Request) -> RagQueryResponse:
+    correlation_id = canonical_correlation_id(payload.correlation_id)
+    try:
+        return await query_documents(payload, vector_adapter=request.app.state.vector_adapter, correlation_id=correlation_id)
+    except RagPipelineError as exc:
+        raise rag_http_error(exc) from exc
+
+
+@router.post("/v1/rag/delete", response_model=RagDeleteResponse)
+async def rag_delete(payload: RagDeleteRequest, request: Request) -> RagDeleteResponse:
+    correlation_id = canonical_correlation_id(payload.correlation_id)
+    try:
+        return await delete_documents(payload, vector_adapter=request.app.state.vector_adapter, correlation_id=correlation_id)
+    except RagPipelineError as exc:
+        raise rag_http_error(exc) from exc
+
+
+@router.get("/v1/rag/status", response_model=RagStatusResponse)
+async def rag_status(request: Request) -> RagStatusResponse:
+    try:
+        return await collection_status(vector_adapter=request.app.state.vector_adapter, correlation_id=current_correlation_id())
+    except RagPipelineError as exc:
+        raise rag_http_error(exc) from exc
+
+
+async def _checkpoint_count(connection, table: str, thread_id: str) -> int:
+    cursor = await connection.execute(f"select count(*)::int as count from {table} where thread_id = %s", (thread_id,))
+    row = await cursor.fetchone()
+    return int((row or {}).get("count") or 0)
+
+
+@router.get("/v1/agent/checkpoints/{thread_id}", response_model=CheckpointAuditResponse)
+async def checkpoint_audit(thread_id: str, request: Request) -> CheckpointAuditResponse:
+    if not _SAFE_PATH_THREAD_ID.fullmatch(thread_id):
+        raise HTTPException(status_code=422, detail="thread ID format is invalid")
+    pool = getattr(request.app.state, "postgres_pool", None)
+    if pool is None:
+        raise HTTPException(status_code=503, detail="checkpoint audit storage is unavailable")
+    try:
+        async with pool.connection() as connection:
+            checkpoint_count = await _checkpoint_count(connection, "checkpoints", thread_id)
+            write_count = await _checkpoint_count(connection, "checkpoint_writes", thread_id)
+            blob_count = await _checkpoint_count(connection, "checkpoint_blobs", thread_id)
+            cursor = await connection.execute(
+                "select checkpoint_id from checkpoints where thread_id = %s order by checkpoint_id desc limit 1",
+                (thread_id,),
+            )
+            latest = await cursor.fetchone()
+            cursor = await connection.execute(
+                "select coalesce(array_agg(distinct checkpoint_ns), '{}'::text[]) as namespaces from checkpoints where thread_id = %s",
+                (thread_id,),
+            )
+            namespaces_row = await cursor.fetchone()
+            cursor = await connection.execute(
+                "select coalesce(array_agg(distinct channel), '{}'::text[]) as channels from checkpoint_blobs where thread_id = %s",
+                (thread_id,),
+            )
+            channels_row = await cursor.fetchone()
+    except Exception as exc:
+        logger.warning("checkpoint audit query failed", extra={"structured_fields": {"thread_id": thread_id}})
+        raise HTTPException(status_code=503, detail="checkpoint audit query failed") from exc
+
+    return CheckpointAuditResponse(
+        status="ok",
+        thread_id=thread_id,
+        checkpoint_count=checkpoint_count,
+        write_count=write_count,
+        blob_count=blob_count,
+        checkpoint_namespaces=list((namespaces_row or {}).get("namespaces") or []),
+        latest_checkpoint_id=(latest or {}).get("checkpoint_id"),
+        channels=list((channels_row or {}).get("channels") or []),
+        correlation_id=current_correlation_id(),
     )

@@ -45,3 +45,16 @@ class HarnessClient:
             raise HarnessClientTimeout("harness run timed out") from exc
         except httpx2.TransportError as exc:
             raise HarnessClientError("harness run transport failure") from exc
+
+
+    async def post_json(self, path: str, payload: dict, *, correlation_id: str) -> httpx2.Response:
+        try:
+            return await self._client.post(
+                path,
+                json=payload,
+                headers={self.correlation_id_header: correlation_id},
+            )
+        except httpx2.TimeoutException as exc:
+            raise HarnessClientTimeout("harness operation timed out") from exc
+        except httpx2.TransportError as exc:
+            raise HarnessClientError("harness operation transport failure") from exc

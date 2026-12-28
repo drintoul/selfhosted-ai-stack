@@ -1,4 +1,5 @@
 import httpx
+from urllib.parse import quote
 
 
 class HarnessClientError(Exception):
@@ -45,3 +46,30 @@ class HarnessClient:
             raise HarnessClientTimeout("harness run timed out") from exc
         except httpx.TransportError as exc:
             raise HarnessClientError("harness run transport failure") from exc
+
+
+    async def post_json(self, path: str, payload: dict, *, correlation_id: str) -> httpx.Response:
+        try:
+            return await self._client.post(
+                path,
+                json=payload,
+                headers={self.correlation_id_header: correlation_id},
+            )
+        except httpx.TimeoutException as exc:
+            raise HarnessClientTimeout("harness operation timed out") from exc
+        except httpx.TransportError as exc:
+            raise HarnessClientError("harness operation transport failure") from exc
+
+    async def get_json(self, path: str, *, correlation_id: str) -> httpx.Response:
+        try:
+            return await self._client.get(path, headers={self.correlation_id_header: correlation_id})
+        except httpx.TimeoutException as exc:
+            raise HarnessClientTimeout("harness operation timed out") from exc
+        except httpx.TransportError as exc:
+            raise HarnessClientError("harness operation transport failure") from exc
+
+    async def rag_status(self, *, correlation_id: str) -> httpx.Response:
+        return await self.get_json("/v1/rag/status", correlation_id=correlation_id)
+
+    async def checkpoint_audit(self, thread_id: str, *, correlation_id: str) -> httpx.Response:
+        return await self.get_json(f"/v1/agent/checkpoints/{quote(thread_id, safe='')}", correlation_id=correlation_id)

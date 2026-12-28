@@ -18,6 +18,7 @@ set +a
 : "${NETWORK_INFERENCE:?Set NETWORK_INFERENCE in networks/.env}"
 : "${NETWORK_WEB_EGRESS:?Set NETWORK_WEB_EGRESS in networks/.env}"
 : "${NETWORK_STATE:?Set NETWORK_STATE in networks/.env}"
+: "${NETWORK_ADMIN_EDGE:?Set NETWORK_ADMIN_EDGE in networks/.env}"
 
 require_docker() {
     if ! command -v docker >/dev/null 2>&1; then
@@ -67,3 +68,4 @@ create_network "$NETWORK_INGRESS" true ingress
 create_network "$NETWORK_INFERENCE" true inference
 create_network "$NETWORK_WEB_EGRESS" false web_egress
 create_network "$NETWORK_STATE" true state
+create_network "$NETWORK_ADMIN_EDGE" false admin_edge

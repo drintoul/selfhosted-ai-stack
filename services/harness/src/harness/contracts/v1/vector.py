@@ -50,3 +50,26 @@ class VectorSearchResponse(ContractModel):
     collection: str = Field(min_length=1, max_length=128)
     hits: list[VectorSearchHit] = Field(max_length=50)
     correlation_id: str | None = Field(default=None, max_length=128)
+
+
+class VectorCollectionStatus(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    collection: str = Field(min_length=1, max_length=128)
+    exists: bool
+    points_count: int | None = Field(default=None, ge=0)
+    vector_size: int | None = Field(default=None, gt=0)
+    distance: str | None = Field(default=None, max_length=32)
+    correlation_id: str | None = Field(default=None, max_length=128)
+
+
+class VectorDeleteRequest(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    selector: dict[str, str] = Field(min_length=1, max_length=8)
+    correlation_id: str | None = Field(default=None, max_length=128)
+
+
+class VectorDeleteResponse(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    collection: str = Field(min_length=1, max_length=128)
+    status: Literal["completed"]
+    correlation_id: str | None = Field(default=None, max_length=128)

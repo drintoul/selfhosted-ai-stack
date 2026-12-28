@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import re
 import uuid
 
 import httpx
@@ -7,11 +8,77 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import ValidationError
 
 from gateway.auth import authenticate_bearer
-from gateway.contracts import RunRequest, RunResponse
+from gateway.contracts import (
+    CheckpointAuditResponse,
+    RagDeleteRequest,
+    RagDeleteResponse,
+    RagIngestRequest,
+    RagIngestResponse,
+    RagQueryRequest,
+    RagQueryResponse,
+    RagStatusResponse,
+    RunRequest,
+    RunResponse,
+)
 from gateway.harness_client import HarnessClientError, HarnessClientTimeout
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+_SAFE_PATH_THREAD_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$")
+
+
+def authorize_and_rate_limit(request: Request) -> None:
+    settings = request.app.state.settings
+    token = authenticate_bearer(request.headers.get("authorization"), settings.gateway_api_key)
+    rate_key = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    allowed, retry_after = request.app.state.rate_limiter.check(rate_key)
+    if not allowed:
+        raise HTTPException(status_code=429, detail="rate limit exceeded", headers={"Retry-After": str(retry_after)})
+
+
+def payload_with_correlation(payload, request: Request) -> tuple[dict, str]:
+    correlation_id = payload.correlation_id or str(uuid.uuid4())
+    request.state.correlation_id = correlation_id
+    upstream_payload = payload.model_dump(mode="json", exclude_none=True)
+    upstream_payload["correlation_id"] = correlation_id
+    return upstream_payload, correlation_id
+
+
+async def validated_upstream_response(upstream, correlation_id: str, response_model):
+    if upstream.status_code != 200:
+        raise HTTPException(status_code=502, detail="harness operation failed")
+    try:
+        data = upstream.json()
+        result = response_model.model_validate(data)
+    except (ValueError, ValidationError) as exc:
+        raise HTTPException(status_code=502, detail="harness returned malformed operation result") from exc
+    if getattr(result, "correlation_id", correlation_id) != correlation_id:
+        raise HTTPException(status_code=502, detail="harness returned mismatched correlation ID")
+    return result
+
+
+async def post_upstream_json(request: Request, path: str, payload: dict, correlation_id: str, response_model):
+    client = request.app.state.harness_client
+    try:
+        upstream = await client.post_json(path, payload, correlation_id=correlation_id)
+    except HarnessClientTimeout as exc:
+        raise HTTPException(status_code=504, detail="harness operation timed out") from exc
+    except HarnessClientError as exc:
+        raise HTTPException(status_code=502, detail="harness operation unavailable") from exc
+    return await validated_upstream_response(upstream, correlation_id, response_model)
+
+
+async def get_upstream_json(request: Request, path: str, correlation_id: str, response_model):
+    client = request.app.state.harness_client
+    try:
+        upstream = await client.get_json(path, correlation_id=correlation_id)
+    except HarnessClientTimeout as exc:
+        raise HTTPException(status_code=504, detail="harness operation timed out") from exc
+    except HarnessClientError as exc:
+        raise HTTPException(status_code=502, detail="harness operation unavailable") from exc
+    return await validated_upstream_response(upstream, correlation_id, response_model)
 
 
 @router.get("/healthz")
@@ -72,3 +139,43 @@ async def run(payload: RunRequest, request: Request) -> RunResponse:
     if result.correlation_id != correlation_id:
         raise HTTPException(status_code=502, detail="harness returned mismatched correlation ID")
     return result
+
+
+
+@router.post("/v1/rag/ingest", response_model=RagIngestResponse)
+async def rag_ingest(payload: RagIngestRequest, request: Request) -> RagIngestResponse:
+    authorize_and_rate_limit(request)
+    upstream_payload, correlation_id = payload_with_correlation(payload, request)
+    return await post_upstream_json(request, "/v1/rag/ingest", upstream_payload, correlation_id, RagIngestResponse)
+
+
+@router.post("/v1/rag/query", response_model=RagQueryResponse)
+async def rag_query(payload: RagQueryRequest, request: Request) -> RagQueryResponse:
+    authorize_and_rate_limit(request)
+    upstream_payload, correlation_id = payload_with_correlation(payload, request)
+    return await post_upstream_json(request, "/v1/rag/query", upstream_payload, correlation_id, RagQueryResponse)
+
+
+@router.post("/v1/rag/delete", response_model=RagDeleteResponse)
+async def rag_delete(payload: RagDeleteRequest, request: Request) -> RagDeleteResponse:
+    authorize_and_rate_limit(request)
+    upstream_payload, correlation_id = payload_with_correlation(payload, request)
+    return await post_upstream_json(request, "/v1/rag/delete", upstream_payload, correlation_id, RagDeleteResponse)
+
+
+@router.get("/v1/rag/status", response_model=RagStatusResponse)
+async def rag_status(request: Request) -> RagStatusResponse:
+    authorize_and_rate_limit(request)
+    correlation_id = str(uuid.uuid4())
+    request.state.correlation_id = correlation_id
+    return await get_upstream_json(request, "/v1/rag/status", correlation_id, RagStatusResponse)
+
+
+@router.get("/v1/agent/checkpoints/{thread_id}", response_model=CheckpointAuditResponse)
+async def checkpoint_audit(thread_id: str, request: Request) -> CheckpointAuditResponse:
+    authorize_and_rate_limit(request)
+    if not _SAFE_PATH_THREAD_ID.fullmatch(thread_id):
+        raise HTTPException(status_code=422, detail="thread ID format is invalid")
+    correlation_id = str(uuid.uuid4())
+    request.state.correlation_id = correlation_id
+    return await get_upstream_json(request, f"/v1/agent/checkpoints/{thread_id}", correlation_id, CheckpointAuditResponse)
