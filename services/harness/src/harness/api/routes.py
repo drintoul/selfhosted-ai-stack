@@ -2,13 +2,14 @@ import logging
 import re
 import uuid
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from langchain_core.messages import HumanMessage
 
 from harness.agents.graph import build_harness_graph
 from harness.agents.smoke_graph import build_smoke_graph
 from harness.agents.smoke_state import SmokeInvokeRequest, SmokeRunOutput
 from harness.agents.state import AgentInvokeRequest, AgentInvokeResponse
+from harness.contracts.v1.audit import AuditEventsResponse
 from harness.logging import current_correlation_id
 from harness.policy.budgets import BudgetExceeded, ExecutionBudget
 from harness.policy.tools import ToolNotAllowedError
@@ -22,6 +23,7 @@ from harness.contracts.v1.rag import (
     RagQueryResponse,
     RagStatusResponse,
 )
+from harness.persistence.audit import query_audit_events, write_audit_event
 from harness.rag.pipeline import RagPipelineError, collection_status, delete_documents, ingest_document, query_documents
 from harness.smoke import run_smoke
 
@@ -37,6 +39,23 @@ def canonical_correlation_id(payload_correlation_id: str | None) -> str:
 
 def rag_http_error(exc: RagPipelineError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=str(exc))
+
+
+async def record_audit_event(request: Request, *, event_type: str, correlation_id: str, thread_id: str | None, status: str, metadata: dict) -> None:
+    pool = getattr(request.app.state, "postgres_pool", None)
+    if pool is None:
+        return
+    try:
+        await write_audit_event(
+            pool,
+            event_type=event_type,
+            correlation_id=correlation_id,
+            thread_id=thread_id,
+            status=status,
+            metadata=metadata,
+        )
+    except Exception:
+        logger.warning("audit event write failed", extra={"structured_fields": {"event_type": event_type}})
 router = APIRouter()
 _SAFE_PATH_THREAD_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$")
 
@@ -116,7 +135,7 @@ async def invoke_smoke_graph(payload: SmokeInvokeRequest, request: Request) -> S
     if current_correlation_id() != payload.correlation_id:
         raise HTTPException(status_code=400, detail="correlation ID header and payload must match")
     thread_id = payload.thread_id or str(uuid.uuid4())
-    return await run_smoke(
+    result = await run_smoke(
         query=payload.query,
         correlation_id=payload.correlation_id,
         thread_id=thread_id,
@@ -127,6 +146,15 @@ async def invoke_smoke_graph(payload: SmokeInvokeRequest, request: Request) -> S
         inference_adapter=request.app.state.inference_adapter,
         checkpointer=request.app.state.checkpointer,
     )
+    await record_audit_event(
+        request,
+        event_type="agent_smoke",
+        correlation_id=payload.correlation_id,
+        thread_id=thread_id,
+        status=result.status,
+        metadata={"source_adapter": result.source_adapter, "steps_used": result.steps_used, "search_result_count": result.search_result_count},
+    )
+    return result
 
 
 
@@ -134,7 +162,7 @@ async def invoke_smoke_graph(payload: SmokeInvokeRequest, request: Request) -> S
 async def rag_ingest(payload: RagIngestRequest, request: Request) -> RagIngestResponse:
     correlation_id = canonical_correlation_id(payload.correlation_id)
     try:
-        return await ingest_document(
+        result = await ingest_document(
             payload,
             settings=request.app.state.settings,
             scraper_adapter=request.app.state.scraper_adapter,
@@ -143,25 +171,76 @@ async def rag_ingest(payload: RagIngestRequest, request: Request) -> RagIngestRe
             correlation_id=correlation_id,
         )
     except RagPipelineError as exc:
+        await record_audit_event(
+            request,
+            event_type="rag_ingest",
+            correlation_id=correlation_id,
+            thread_id=payload.thread_id,
+            status="error",
+            metadata={"source_type": "url" if payload.source_url else "text"},
+        )
         raise rag_http_error(exc) from exc
+    await record_audit_event(
+        request,
+        event_type="rag_ingest",
+        correlation_id=correlation_id,
+        thread_id=result.thread_id,
+        status=result.status,
+        metadata={"source_type": result.source_type, "content_hash": result.content_hash, "chunks": result.input_chunk_count, "upserted": result.upserted_count, "deduplicated": result.deduplicated_count, "overwritten": result.overwritten_count},
+    )
+    return result
 
 
 @router.post("/v1/rag/query", response_model=RagQueryResponse)
 async def rag_query(payload: RagQueryRequest, request: Request) -> RagQueryResponse:
     correlation_id = canonical_correlation_id(payload.correlation_id)
     try:
-        return await query_documents(payload, vector_adapter=request.app.state.vector_adapter, correlation_id=correlation_id)
+        result = await query_documents(payload, vector_adapter=request.app.state.vector_adapter, correlation_id=correlation_id)
     except RagPipelineError as exc:
+        await record_audit_event(
+            request,
+            event_type="rag_query",
+            correlation_id=correlation_id,
+            thread_id=None,
+            status="error",
+            metadata={"limit": payload.limit},
+        )
         raise rag_http_error(exc) from exc
+    await record_audit_event(
+        request,
+        event_type="rag_query",
+        correlation_id=correlation_id,
+        thread_id=None,
+        status=result.status,
+        metadata={"limit": payload.limit, "hit_count": len(result.hits), "score_threshold": payload.score_threshold},
+    )
+    return result
 
 
 @router.post("/v1/rag/delete", response_model=RagDeleteResponse)
 async def rag_delete(payload: RagDeleteRequest, request: Request) -> RagDeleteResponse:
     correlation_id = canonical_correlation_id(payload.correlation_id)
     try:
-        return await delete_documents(payload, vector_adapter=request.app.state.vector_adapter, correlation_id=correlation_id)
+        result = await delete_documents(payload, vector_adapter=request.app.state.vector_adapter, correlation_id=correlation_id)
     except RagPipelineError as exc:
+        await record_audit_event(
+            request,
+            event_type="rag_delete",
+            correlation_id=correlation_id,
+            thread_id=payload.thread_id,
+            status="error",
+            metadata={"selectors": sorted(key for key, value in payload.model_dump().items() if key in {"content_hash", "thread_id", "source_url"} and value is not None)},
+        )
         raise rag_http_error(exc) from exc
+    await record_audit_event(
+        request,
+        event_type="rag_delete",
+        correlation_id=correlation_id,
+        thread_id=payload.thread_id,
+        status=result.status,
+        metadata={"selectors": [name for name, value in (("content_hash", payload.content_hash), ("thread_id", payload.thread_id), ("source_url", payload.source_url)) if value is not None]},
+    )
+    return result
 
 
 @router.get("/v1/rag/status", response_model=RagStatusResponse)
@@ -170,6 +249,25 @@ async def rag_status(request: Request) -> RagStatusResponse:
         return await collection_status(vector_adapter=request.app.state.vector_adapter, correlation_id=current_correlation_id())
     except RagPipelineError as exc:
         raise rag_http_error(exc) from exc
+
+
+@router.get("/v1/audit/events", response_model=AuditEventsResponse)
+async def audit_events(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    event_type: str | None = Query(default=None, min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_]{0,63}$"),
+    thread_id: str | None = Query(default=None, min_length=8, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$"),
+    correlation_id: str | None = Query(default=None, min_length=1, max_length=128),
+) -> AuditEventsResponse:
+    pool = getattr(request.app.state, "postgres_pool", None)
+    if pool is None:
+        raise HTTPException(status_code=503, detail="audit storage is unavailable")
+    try:
+        rows = await query_audit_events(pool, limit=limit, event_type=event_type, thread_id=thread_id, correlation_id=correlation_id)
+    except Exception as exc:
+        logger.warning("audit event query failed")
+        raise HTTPException(status_code=503, detail="audit event query failed") from exc
+    return AuditEventsResponse(status="ok", correlation_id=current_correlation_id(), events=rows)
 
 
 async def _checkpoint_count(connection, table: str, thread_id: str) -> int:

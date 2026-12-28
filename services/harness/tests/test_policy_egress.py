@@ -63,3 +63,33 @@ def test_public_ip_url_does_not_require_dns_resolution():
 def test_denied_urls(url):
     with pytest.raises(EgressPolicyError):
         validate_egress_url(url)
+
+
+def test_resolve_and_validate_egress_url_accepts_public_records(monkeypatch):
+    import asyncio
+    import socket
+
+    from harness.policy.egress import resolve_and_validate_egress_url
+
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, port, family=0, type=0, proto=0, flags=0: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))],
+    )
+    decision = asyncio.run(resolve_and_validate_egress_url("https://example.com"))
+    assert decision.hostname == "example.com"
+
+
+def test_resolve_and_validate_egress_url_rejects_private_records(monkeypatch):
+    import asyncio
+    import socket
+
+    from harness.policy.egress import resolve_and_validate_egress_url
+
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, port, family=0, type=0, proto=0, flags=0: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.8", 0))],
+    )
+    with pytest.raises(EgressPolicyError, match="private|non-public"):
+        asyncio.run(resolve_and_validate_egress_url("https://example.com"))

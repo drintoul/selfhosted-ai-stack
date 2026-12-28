@@ -22,7 +22,7 @@ from harness.contracts.v1.rag import (
 )
 from harness.contracts.v1.scraper import ScrapeRequest
 from harness.contracts.v1.vector import VectorDeleteRequest, VectorDocument, VectorSearchRequest, VectorUpsertRequest
-from harness.policy.egress import EgressPolicyError, validate_egress_url
+from harness.policy.egress import EgressPolicyError, resolve_and_validate_egress_url
 from harness.rag.chunking import ChunkingError, chunk_document_text, normalize_document_text, sha256_text
 
 _RAG_POINT_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "https://selfhosted-ai-stack.local/rag-points/v1")
@@ -53,7 +53,7 @@ async def extract_url_text(
     correlation_id: str,
 ) -> tuple[str, Literal["scrape", "browser"]]:
     try:
-        validate_egress_url(str(url))
+        await resolve_and_validate_egress_url(str(url))
     except EgressPolicyError as exc:
         raise RagPipelineError("source URL violates egress policy", status_code=400) from exc
 
@@ -80,6 +80,7 @@ async def extract_url_text(
         scrape_failure = "scrape unavailable"
 
     try:
+        await resolve_and_validate_egress_url(str(url))
         browser_response = await browser_adapter.render(
             BrowserRenderRequest(
                 url=url,
@@ -96,6 +97,8 @@ async def extract_url_text(
         return browser_content, "browser"
     except RagPipelineError:
         raise
+    except EgressPolicyError as exc:
+        raise RagPipelineError("source URL violates egress policy", status_code=400) from exc
     except (AdapterError, ValidationError, ValueError) as exc:
         detail = scrape_failure or "scrape failed"
         raise RagPipelineError(f"source extraction failed after {detail} and browser fallback failure") from exc

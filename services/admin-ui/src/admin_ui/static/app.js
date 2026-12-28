@@ -47,11 +47,13 @@ $('#search-form').addEventListener('submit',async event=>{
 });
 function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function refreshStatus(){ $('#status-output').textContent='Loading…'; try{show($('#status-output'),await api('/api/status'))}catch(error){show($('#status-output'),`Error: ${error.message}`)} }
+async function refreshAudit(){ $('#audit-output').textContent='Loading…'; try{show($('#audit-output'),await api('/api/audit/events?limit=10'))}catch(error){show($('#audit-output'),`Error: ${error.message}`)} }
 async function refreshCollection(){ $('#collection-status').textContent='Loading…'; try{show($('#collection-status'),await api('/api/rag/status'))}catch(error){show($('#collection-status'),`Error: ${error.message}`)} }
 $('#status-refresh').addEventListener('click',refreshStatus);
 $('#collection-refresh').addEventListener('click',refreshCollection);
+$('#audit-refresh').addEventListener('click',refreshAudit);
 $('#checkpoint-form').addEventListener('submit',async event=>{
   event.preventDefault(); $('#checkpoint-output').textContent='Loading…';
   try{show($('#checkpoint-output'),await api(`/api/checkpoints/${encodeURIComponent(event.target.thread_id.value.trim())}`))}catch(error){show($('#checkpoint-output'),`Error: ${error.message}`)}
 });
-refreshStatus(); refreshCollection();
+refreshStatus(); refreshCollection(); refreshAudit();

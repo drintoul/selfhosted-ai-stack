@@ -10,6 +10,7 @@ from harness.api.middleware import CorrelationIdMiddleware
 from harness.api.routes import router
 from harness.config import Settings, load_settings
 from harness.logging import configure_logging
+from harness.persistence.audit import ensure_audit_schema
 from harness.persistence.postgres import open_postgres_checkpointer
 
 
@@ -22,6 +23,8 @@ def create_app(settings: Settings, checkpointer_factory=open_postgres_checkpoint
         checkpointer_resources = await checkpointer_factory(settings)
         app.state.checkpointer = checkpointer_resources.saver
         app.state.postgres_pool = getattr(checkpointer_resources, "pool", None)
+        if app.state.postgres_pool is not None:
+            await ensure_audit_schema(app.state.postgres_pool)
         app.state.inference_adapter = adapters.inference
         app.state.search_adapter = adapters.search
         app.state.scraper_adapter = adapters.scraper

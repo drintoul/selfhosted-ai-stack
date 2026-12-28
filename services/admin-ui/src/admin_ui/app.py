@@ -1,6 +1,7 @@
 import uuid
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -127,3 +128,18 @@ async def checkpoint(thread_id: str, request: Request):
         return response.json()
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="gateway returned malformed JSON") from exc
+
+
+@router.get("/api/audit/events")
+async def audit_events(
+    request: Request,
+    limit: int = Query(default=10, ge=1, le=100),
+    event_type: str | None = Query(default=None, min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_]{0,63}$"),
+    thread_id: str | None = Query(default=None, min_length=8, max_length=128),
+    correlation_id: str | None = Query(default=None, min_length=1, max_length=128),
+):
+    rate_limit(request)
+    upstream_correlation_id = correlation_for(None, request)
+    params = {"limit": limit, "event_type": event_type, "thread_id": thread_id, "correlation_id": correlation_id}
+    query = urlencode({key: value for key, value in params.items() if value is not None})
+    return await upstream_json(request, "GET", "/v1/audit/events?" + query, None, upstream_correlation_id)

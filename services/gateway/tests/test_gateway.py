@@ -154,6 +154,8 @@ class FakeHarnessClient:
             body = rag_status_result(correlation_id)
         elif path.startswith("/v1/agent/checkpoints/"):
             body = checkpoint_audit_result(correlation_id, thread_id=path.rsplit("/", 1)[-1])
+        elif path.startswith("/v1/audit/events"):
+            body = {"status": "ok", "correlation_id": correlation_id, "events": [{"id": "audit-1", "event_type": "rag_query", "correlation_id": "corr-audit-1", "thread_id": None, "status": "ok", "metadata": {"hit_count": 1}, "created_at": "2026-12-28T00:00:00Z"}]}
         else:
             body = {"unexpected": True}
         return httpx.Response(200, json=body)
@@ -397,3 +399,15 @@ def test_rag_upstream_timeout_and_malformed_response_are_sanitized():
     malformed_client, _ = make_client(MalformedFake())
     with malformed_client:
         assert malformed_client.post("/v1/rag/query", json={"query": "alpha"}, headers=AUTH).status_code == 502
+
+
+
+def test_audit_events_proxy_forwards_filters():
+    client, fake = make_client()
+    with client:
+        response = client.get("/v1/audit/events?limit=5&event_type=rag_query&thread_id=thread-test-0001&correlation_id=corr-audit-1", headers=AUTH)
+    assert response.status_code == 200
+    path, correlation = fake.get_requests[-1]
+    assert path.startswith("/v1/audit/events?")
+    assert "limit=5" in path and "event_type=rag_query" in path and "thread_id=thread-test-0001" in path and "correlation_id=corr-audit-1" in path
+    assert response.json()["events"][0]["event_type"] == "rag_query"

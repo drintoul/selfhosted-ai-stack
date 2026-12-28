@@ -75,6 +75,10 @@ Bearer-authenticated collection existence/configuration/count. Collection creati
 
 Bearer-authenticated bounded checkpoint audit metadata. Returns checkpoint/write/blob counts, namespaces, channels, and latest checkpoint ID, but not serialized checkpoint state or prompt/source content.
 
+### `GET /v1/audit/events`
+
+Bearer-authenticated bounded audit-event query. Optional `limit` (1–100, default 20), `event_type`, `thread_id`, and `correlation_id` filters are forwarded to the harness. Returned rows contain operational metadata only; raw prompts, query text, URLs, document text, secrets, and response bodies are intentionally excluded.
+
 Shared RAG/audit behavior:
 
 - strict schemas reject unknown fields

@@ -2,13 +2,15 @@ import hashlib
 import logging
 import re
 import uuid
+from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import ValidationError
 
 from gateway.auth import authenticate_bearer
 from gateway.contracts import (
+    AuditEventsResponse,
     CheckpointAuditResponse,
     RagDeleteRequest,
     RagDeleteResponse,
@@ -179,3 +181,19 @@ async def checkpoint_audit(thread_id: str, request: Request) -> CheckpointAuditR
     correlation_id = str(uuid.uuid4())
     request.state.correlation_id = correlation_id
     return await get_upstream_json(request, f"/v1/agent/checkpoints/{thread_id}", correlation_id, CheckpointAuditResponse)
+
+
+@router.get("/v1/audit/events", response_model=AuditEventsResponse)
+async def audit_events(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    event_type: str | None = Query(default=None, min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_]{0,63}$"),
+    thread_id: str | None = Query(default=None, min_length=8, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$"),
+    correlation_id: str | None = Query(default=None, min_length=1, max_length=128),
+) -> AuditEventsResponse:
+    authorize_and_rate_limit(request)
+    correlation = str(uuid.uuid4())
+    request.state.correlation_id = correlation
+    raw_params = {"limit": limit, "event_type": event_type, "thread_id": thread_id, "correlation_id": correlation_id}
+    query = urlencode({key: value for key, value in raw_params.items() if value is not None})
+    return await get_upstream_json(request, f"/v1/audit/events?{query}", correlation, AuditEventsResponse)

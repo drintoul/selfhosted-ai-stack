@@ -187,3 +187,15 @@ def test_invalid_required_settings_fail_fast(field, value):
     values[field] = value
     with pytest.raises(ValidationError):
         Settings(**values)
+
+
+
+def test_audit_events_proxy_contract():
+    fake = FakeGatewayClient()
+    with client_with(fake) as client:
+        response = client.get("/api/audit/events?limit=5&event_type=rag_query")
+        filtered = client.get("/api/audit/events?limit=5&correlation_id=audit-filter-0001")
+    assert response.status_code == 200
+    assert filtered.status_code == 200
+    assert fake.requests[0][:2] == ("GET", "/v1/audit/events?limit=5&event_type=rag_query")
+    assert fake.requests[1][:2] == ("GET", "/v1/audit/events?limit=5&correlation_id=audit-filter-0001")

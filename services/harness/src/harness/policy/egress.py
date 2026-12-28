@@ -1,5 +1,7 @@
+import asyncio
 import ipaddress
 import re
+import socket
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -51,7 +53,7 @@ def _validate_hostname(hostname: str) -> str:
     try:
         hostname.encode("ascii")
     except UnicodeEncodeError as exc:
-        raise EgressPolicyError("internationalized hostnames are denied in phase 0") from exc
+        raise EgressPolicyError("internationalized hostnames are denied") from exc
     labels = hostname.lower().split(".")
     if len(labels) < 2:
         raise EgressPolicyError("single-label hostnames are denied")
@@ -64,11 +66,11 @@ def _validate_hostname(hostname: str) -> str:
 
 
 def validate_egress_url(url: str) -> EgressDecision:
-    """Validate a future egress URL without performing network access.
+    """Validate URL syntax, credentials, host format, and IP literals without DNS.
 
-    Hostnames are syntactically validated only. A live adapter must later resolve
-    every hostname, validate every resulting address, and connect to a validated
-    address to mitigate DNS rebinding.
+    Hostname-bearing URLs require a subsequent call to
+    resolve_and_validate_egress_url before use so every resolved address can be
+    checked immediately before extraction.
     """
 
     if len(url) > 2048:
@@ -93,3 +95,26 @@ def validate_egress_url(url: str) -> EgressDecision:
         normalized = _validate_hostname(hostname)
         return EgressDecision(url=url, hostname=normalized, requires_dns_resolution=True)
     return EgressDecision(url=url, hostname=hostname, requires_dns_resolution=False)
+
+
+async def resolve_and_validate_egress_url(url: str) -> EgressDecision:
+    """Validate a URL and reject hostnames resolving to any non-public address.
+
+    This validates every returned A/AAAA record immediately before adapter use.
+    It does not yet pin the eventual connection to a validated address; that
+    requires resolver/connection integration in downstream HTTP clients.
+    """
+
+    decision = validate_egress_url(url)
+    if not decision.requires_dns_resolution:
+        return decision
+    try:
+        infos = await asyncio.to_thread(socket.getaddrinfo, decision.hostname, None, 0, socket.SOCK_STREAM)
+    except OSError as exc:
+        raise EgressPolicyError("hostname DNS resolution failed") from exc
+    addresses = {info[4][0] for info in infos if info and len(info) > 4 and info[4]}
+    if not addresses:
+        raise EgressPolicyError("hostname DNS resolution returned no addresses")
+    for address in addresses:
+        validate_ip_literal(address)
+    return decision

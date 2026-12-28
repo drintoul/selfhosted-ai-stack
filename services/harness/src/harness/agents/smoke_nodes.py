@@ -14,7 +14,7 @@ from harness.contracts.v1.inference import InferenceMessage, InferenceRequest, M
 from harness.contracts.v1.scraper import ScrapeRequest
 from harness.contracts.v1.search import SearchRequest
 from harness.policy.budgets import BudgetExceeded, ExecutionBudget
-from harness.policy.egress import EgressPolicyError, validate_egress_url
+from harness.policy.egress import EgressPolicyError, resolve_and_validate_egress_url, validate_egress_url
 from harness.policy.tools import assert_tools_allowed
 
 SMOKE_SEARCH_MAX_RESULTS = 5
@@ -125,6 +125,14 @@ def make_extract_node(budget: ExecutionBudget, scraper: ScraperAdapter, browser:
 
         assert_tools_allowed(node, ["scrape", "browser"])
         errors = list(state.get("errors", []))
+        try:
+            await resolve_and_validate_egress_url(str(selected_url))
+        except EgressPolicyError as exc:
+            errors.append(SmokeError(node=node, message=_bounded(exc), recoverable=False).model_dump(mode="json"))
+            return {
+                "errors": errors,
+                "step_trace": _trace(state, node, "failed", "selected URL failed DNS egress validation"),
+            }
         scrape_failure: str | None = None
         scrape_content = ""
         try:
@@ -158,6 +166,7 @@ def make_extract_node(budget: ExecutionBudget, scraper: ScraperAdapter, browser:
         browser_failure: str | None = None
         browser_content = ""
         try:
+            await resolve_and_validate_egress_url(str(selected_url))
             browser_response = await browser.render(
                 BrowserRenderRequest(
                     url=selected_url,

@@ -22,7 +22,7 @@ The browser never receives `ADMIN_UI_GATEWAY_API_KEY` or `GATEWAY_API_KEY`. The 
 
 - **Run & Trace** — execute `/api/run`, display synthesis, errors, ordered step trace, extraction metadata, thread/correlation IDs, and raw structured output.
 - **RAG Explorer** — ingest exactly one of text or URL, search vectors with scores and provenance, and inspect collection status.
-- **Readiness & Audit** — inspect gateway/RAG availability and bounded checkpoint metadata by thread ID. Raw serialized checkpoint contents are not exposed.
+- **Readiness & Audit** — inspect gateway/RAG availability, bounded checkpoint metadata by thread ID, and recent audit events. Raw serialized checkpoint contents and raw prompts/document text are not exposed.
 
 ## BFF endpoints
 
@@ -35,6 +35,7 @@ Browser JavaScript uses only same-origin endpoints:
 - `POST /api/rag/query`
 - `GET /api/rag/status`
 - `GET /api/checkpoints/{thread_id}`
+- `GET /api/audit/events`
 
 The BFF validates strict request bodies, generates or propagates correlation IDs, bounds request size, applies an in-memory per-client-IP fixed-window rate limit, sanitizes upstream failures, and never forwards upstream response bodies on error.
 
@@ -103,3 +104,8 @@ docker compose ps
 ```
 
 The test profile uses `network_mode: none`; proxy-contract tests use mocked gateway transport. They verify upstream paths, methods, payloads, correlation propagation, error sanitization, validation, security headers, rate/size limits, and absence of gateway secrets in browser assets.
+
+
+## Audit event contract
+
+`GET /api/audit/events` accepts optional `limit` (1–100, default 10), `event_type`, `thread_id`, and `correlation_id` query parameters. The BFF forwards them to the gateway audit endpoint and returns bounded event metadata. Audit rows are intended to contain operational counts/status/provenance only; sensitive metadata keys such as raw query text, prompts, document text, tokens, and credentials are omitted by the harness query layer.
