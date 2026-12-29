@@ -202,15 +202,39 @@ def test_audit_events_proxy_contract():
 
 
 
-def test_static_assets_include_operator_guidance():
+def test_static_assets_include_operator_guidance_and_compact_layout():
     with client_with(FakeGatewayClient()) as client:
         index = client.get("/")
         script = client.get("/static/app.js")
-    assert index.status_code == script.status_code == 200
-    assert "Quick Guide" in index.text
+        styles = client.get("/static/styles.css")
+    assert index.status_code == script.status_code == styles.status_code == 200
+    assert "How to Use This Console" in index.text
+    assert '<details class="quick-guide">' in index.text
+    assert "this guide is static" in index.text
     assert "Provide EITHER Text OR Source URL (not both)." in index.text
     assert "deduplicated_count: 1" in index.text
     assert "step_trace" in index.text
     assert "source_url" in index.text and "content_hash" in index.text
     assert "/healthz" in index.text and "/readyz" in index.text
+    assert "status-pills" in index.text + script.text
     assert "ingest-source-warning" in index.text + script.text
+    assert "data-expand-target" in index.text + script.text
+    assert 'data-empty-hide hidden>' in index.text
+    assert "copyBadge" in script.text
+    assert "run-operation" in index.text
+    assert "ingest-operation" in index.text
+    assert "search-operation" in index.text
+    assert "Extraction preview" in index.text
+    assert "Research plan" in index.text
+    assert "Source documents" in index.text
+    assert "renderResearchPlan" in script.text
+    assert "renderSourceDocuments" in script.text
+    assert "source-document" in script.text
+    assert "hit-accordion" in script.text
+    assert "audit-accordion" in script.text
+    assert "beginOperation" in script.text
+    assert "tabDataLoaded" in script.text
+    assert "overflow-x:hidden" in styles.text.replace(" ", "")
+    assert "max-height:48vh" in styles.text
+    assert "flex:0 0 auto" in styles.text
+    assert ".accordion>summary" in styles.text

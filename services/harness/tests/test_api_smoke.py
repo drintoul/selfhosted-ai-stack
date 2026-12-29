@@ -163,8 +163,12 @@ def test_agent_smoke_endpoint_executes_graph_and_propagates_ids(client):
     assert payload["correlation_id"] == "phase3-test-0001"
     assert payload["thread_id"] == "phase3-test-thread"
     assert payload["source_adapter"] == "scrape"
+    assert payload["research_queries"] == ["test query"]
+    assert payload["planner_status"] == "model"
+    assert payload["selected_urls"] == ["https://example.com/article"]
+    assert payload["source_documents"][0]["adapter"] == "scrape"
     assert payload["synthesis"] == "Grounded smoke synthesis."
-    assert payload["steps_used"] == 3
+    assert payload["steps_used"] == 4
     assert search.requests[0].correlation_id == "phase3-test-0001"
     assert scraper.requests[0].correlation_id == "phase3-test-0001"
     assert inference.requests[0].correlation_id == "phase3-test-0001"

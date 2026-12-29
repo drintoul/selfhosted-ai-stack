@@ -4,79 +4,170 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Self-hosted AI Admin</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-<header>
-  <h1>Self-hosted AI Admin</h1>
-  <p>LAN-only operations console. Gateway credentials remain server-side.</p>
+<header class="topbar">
+  <div class="brand">
+    <h1>Self-hosted AI Admin</h1>
+    <p>LAN-only operations console. Gateway credentials remain server-side.</p>
+  </div>
+  <nav class="tabs" aria-label="Console sections">
+    <button class="tab active" data-tab="run" type="button">Run &amp; Trace</button>
+    <button class="tab" data-tab="rag" type="button">RAG Explorer</button>
+    <button class="tab" data-tab="status" type="button">Health &amp; State</button>
+  </nav>
 </header>
-<details class="quick-guide" open>
-  <summary>Quick Guide</summary>
-  <ul>
-    <li><b>Run &amp; Trace</b> executes one agent run and shows synthesis, errors, and the ordered <code>step_trace</code>.</li>
-    <li><b>RAG Explorer</b> ingests one text or URL source into Qdrant, then searches matching chunks with similarity scores.</li>
-    <li><b>Health &amp; State</b> checks readiness, checkpoint counts, and recent audit events.</li>
-    <li>Use the same <code>thread_id</code> to group checkpointed runs; use a unique <code>correlation_id</code> to trace one request across responses, logs, and audit events.</li>
-  </ul>
+<details class="quick-guide">
+  <summary>
+    <span class="guide-title">How to Use This Console</span>
+  </summary>
+  <div class="guide-grid">
+    <p>Use the top navigation to switch workspaces; this guide is static and does not change with the selected workspace.</p>
+    <p>The run workspace executes one agent run and shows synthesis, errors, and the ordered <code>step_trace</code>.</p>
+    <p>The RAG workspace ingests one text or URL source into Qdrant, then searches matching chunks with similarity scores.</p>
+    <p>The health workspace checks readiness, checkpoint counts, and recent audit events. Use the same <code>thread_id</code> to group checkpointed runs; use a unique <code>correlation_id</code> to trace one request across responses, logs, and audit events.</p>
+  </div>
 </details>
-<nav>
-  <button class="tab active" data-tab="run">Run &amp; Trace</button>
-  <button class="tab" data-tab="rag">RAG Explorer</button>
-  <button class="tab" data-tab="status">Health &amp; State</button>
-</nav>
-<main>
+<main class="shell">
   <section id="run" class="panel active">
-    <form id="run-form">
-      <p class="hint">Output shows the synthesis, errors, ordered <code>step_trace</code>, and echoed <code>thread_id</code>/<code>correlation_id</code> for follow-up tracing.</p>
-      <label>Query <textarea name="query" required maxlength="512" rows="3" placeholder="Example: Summarize current documentation for Qdrant"></textarea></label>
-      <div class="grid"><label>Thread ID <input name="thread_id" minlength="8" maxlength="128" placeholder="Optional: ops-run-0001"></label><label>Correlation ID <input name="correlation_id" minlength="8" maxlength="128" placeholder="Optional: req-2026-0001"></label></div>
-      <button type="submit">Run agent</button>
-    </form>
-    <div id="run-summary" class="cards"></div>
-    <h2>Synthesis</h2><pre id="run-synthesis"></pre>
-    <h2>Step trace</h2><ol id="run-trace"></ol>
-    <h2>Raw response</h2><pre id="run-raw"></pre>
+    <div class="workspace">
+      <form id="run-form" class="control-card">
+        <div class="section-heading"><h2>Run &amp; Trace</h2><button type="submit" class="primary">Run agent</button></div>
+        <p class="hint">The operation accordion appears immediately with request context and elapsed time. Node-level <code>step_trace</code> arrives when the harness response completes.</p>
+        <label>Query <textarea name="query" required maxlength="512" rows="3" placeholder="Example: Summarize current documentation for Qdrant"></textarea></label>
+        <div class="grid two"><label>Thread ID <input name="thread_id" minlength="8" maxlength="128" placeholder="Optional: ops-run-0001"></label><label>Correlation ID <input name="correlation_id" minlength="8" maxlength="128" placeholder="Optional: req-2026-0001"></label></div>
+      </form>
+      <div class="results-column">
+        <details id="run-operation" class="accordion operation-card" data-empty-hide hidden>
+          <summary><span>Operation state</span><span id="run-operation-state" class="summary-meta"></span></summary>
+          <div id="run-operation-body" class="operation-body"></div>
+        </details>
+        <div id="run-badges" class="badge-row"></div>
+        <div id="run-summary" class="cards compact-cards"></div>
+        <details id="run-research-accordion" class="accordion result-accordion" data-empty-hide hidden>
+          <summary><span>Research plan</span><span id="run-research-meta" class="summary-meta"></span></summary>
+          <div id="run-research-body" class="research-body"></div>
+        </details>
+        <details id="run-sources-accordion" class="accordion result-accordion" data-empty-hide hidden>
+          <summary><span>Source documents</span><span id="run-sources-meta" class="summary-meta"></span></summary>
+          <div id="run-sources" class="bounded-output source-list output-medium"></div>
+        </details>
+        <details id="run-errors-accordion" class="accordion result-accordion" data-empty-hide hidden>
+          <summary><span>Errors</span><span id="run-errors-meta" class="summary-meta"></span></summary>
+          <ol id="run-errors" class="bounded-output error-list output-small"></ol>
+        </details>
+        <details id="run-synthesis-accordion" class="accordion result-accordion" data-empty-hide hidden>
+          <summary><span>Synthesis</span><span class="summary-actions"><span id="run-synthesis-meta" class="summary-meta"></span><button type="button" class="ghost mini" data-expand-target="run-synthesis" aria-expanded="false">Full height</button></span></summary>
+          <pre id="run-synthesis" class="bounded-output output-large"></pre>
+        </details>
+        <details id="run-extraction-accordion" class="accordion result-accordion" data-empty-hide hidden>
+          <summary><span>Extraction preview</span><span class="summary-actions"><span id="run-extraction-meta" class="summary-meta"></span><button type="button" class="ghost mini" data-expand-target="run-extraction-preview" aria-expanded="false">Full height</button></span></summary>
+          <pre id="run-extraction-preview" class="bounded-output output-medium"></pre>
+        </details>
+        <details id="run-trace-accordion" class="accordion result-accordion" data-empty-hide hidden>
+          <summary><span>Step trace</span><span class="summary-actions"><span id="run-trace-meta" class="summary-meta"></span><button type="button" class="ghost mini" data-expand-target="run-trace" aria-expanded="false">Full height</button></span></summary>
+          <ol id="run-trace" class="bounded-output step-trace"></ol>
+        </details>
+        <details id="run-raw-accordion" class="accordion result-accordion" data-empty-hide hidden>
+          <summary><span>Raw response</span><span class="summary-meta">complete JSON</span></summary>
+          <pre id="run-raw" class="bounded-output output-large"></pre>
+        </details>
+      </div>
+    </div>
   </section>
   <section id="rag" class="panel">
-    <div class="columns">
-      <form id="ingest-form">
-        <h2>Ingest</h2>
-        <p class="hint"><strong>Provide EITHER Text OR Source URL (not both).</strong> Selecting a source disables the other input.</p>
-        <label><input type="radio" name="source_type" value="text" checked> Text</label>
-        <label><input type="radio" name="source_type" value="url"> URL</label>
-        <p id="ingest-source-warning" class="inline-warning" hidden>Both inputs contain values; only the selected source will be submitted.</p>
-        <label>Text <textarea name="text" rows="5" maxlength="200000" placeholder="Paste document text to embed"></textarea></label>
-        <label>Source URL <input name="source_url" type="url" placeholder="https://example.com"></label>
-        <label>Thread ID <input name="thread_id" minlength="8" maxlength="128" placeholder="Optional: rag-thread-0001"></label>
-        <p class="hint">Chunks use SHA-256 content identities. Re-ingesting identical text reports <code>deduplicated_count: 1</code> and <code>upserted_count: 0</code> for a one-chunk document.</p>
-        <button type="submit">Ingest</button>
-        <pre id="ingest-result"></pre>
-      </form>
-      <form id="search-form">
-        <h2>Search</h2>
-        <p class="hint">The similarity score indicates vector closeness (higher is more similar for this cosine collection). Provenance metadata identifies the <code>source_url</code>, SHA-256 <code>content_hash</code>, <code>correlation_id</code>, and <code>ingested_at</code> time for each chunk.</p>
-        <label>Query <input name="query" required maxlength="512" placeholder="Example: checkpointing"></label>
-        <div class="grid"><label>Limit <input name="limit" type="number" min="1" max="20" value="5" placeholder="5"></label><label>Score threshold <input name="score_threshold" type="number" min="0" max="1" step="0.01" placeholder="0.35"></label></div>
-        <button type="submit">Search</button>
-        <div id="search-results"></div>
-      </form>
+    <div class="workspace rag-workspace">
+      <div class="control-column">
+        <form id="ingest-form" class="control-card">
+          <div class="section-heading"><h2>RAG Ingest</h2><button id="ingest-submit" type="submit" class="primary">Ingest</button></div>
+          <p class="hint"><strong>Provide EITHER Text OR Source URL (not both).</strong> Selecting a source disables the other input.</p>
+          <div class="source-toggle" role="radiogroup" aria-label="Ingest source type">
+            <label class="source-option"><input type="radio" name="source_type" value="text" checked> Text</label>
+            <label class="source-option"><input type="radio" name="source_type" value="url"> Source URL</label>
+          </div>
+          <p id="ingest-source-warning" class="inline-warning" hidden>Both inputs contain values. Clear one before ingesting.</p>
+          <div class="grid two source-inputs">
+            <label>Text <textarea name="text" rows="4" maxlength="200000" placeholder="Paste document text to embed"></textarea></label>
+            <label>Source URL <input name="source_url" type="url" placeholder="https://example.com"></label>
+          </div>
+          <label>Thread ID <input name="thread_id" minlength="8" maxlength="128" placeholder="Optional: rag-thread-0001"></label>
+          <p class="hint compact-note">SHA-256 content identities deduplicate chunks. Re-ingesting identical text reports <code>deduplicated_count: 1</code> and <code>upserted_count: 0</code> for a one-chunk document.</p>
+        </form>
+        <form id="search-form" class="control-card">
+          <div class="section-heading"><h2>RAG Query</h2><button type="submit" class="primary">Search</button></div>
+          <p class="hint">Higher cosine similarity scores are closer matches. Provenance shows <code>source_url</code>, <code>content_hash</code>, <code>correlation_id</code>, and <code>ingested_at</code>.</p>
+          <label>Query <input name="query" required maxlength="512" placeholder="Example: checkpointing"></label>
+          <div class="grid two"><label>Limit <input name="limit" type="number" min="1" max="20" value="5" placeholder="5"></label><label>Score threshold <input name="score_threshold" type="number" min="0" max="1" step="0.01" placeholder="0.35"></label></div>
+        </form>
+      </div>
+      <div class="results-column">
+        <details id="ingest-operation" class="accordion operation-card" data-empty-hide hidden>
+          <summary><span>Ingest operation</span><span id="ingest-operation-state" class="summary-meta"></span></summary>
+          <div id="ingest-operation-body" class="operation-body"></div>
+        </details>
+        <details id="search-operation" class="accordion operation-card" data-empty-hide hidden>
+          <summary><span>Search operation</span><span id="search-operation-state" class="summary-meta"></span></summary>
+          <div id="search-operation-body" class="operation-body"></div>
+        </details>
+        <details id="ingest-result-accordion" class="accordion result-accordion" data-empty-hide hidden>
+          <summary><span>Ingest result</span><span class="summary-actions"><span id="ingest-result-meta" class="summary-meta"></span><button type="button" class="ghost mini" data-expand-target="ingest-result" aria-expanded="false">Full height</button></span></summary>
+          <div id="ingest-badges" class="badge-row"></div>
+          <div id="ingest-summary" class="cards compact-cards"></div>
+          <details class="accordion nested-accordion">
+            <summary><span>Raw ingestion JSON</span></summary>
+            <pre id="ingest-result" class="bounded-output output-medium"></pre>
+          </details>
+        </details>
+        <details id="search-results-accordion" class="accordion result-accordion" data-empty-hide hidden>
+          <summary><span>Search results</span><span class="summary-actions"><span id="search-results-meta" class="summary-meta"></span><button type="button" class="ghost mini" data-expand-target="search-results" aria-expanded="false">Full height</button></span></summary>
+          <div class="accordion-body-head"><div id="search-badges" class="badge-row"></div></div>
+          <div id="search-results" class="bounded-output hit-list output-large"></div>
+        </details>
+        <section class="output-card collection-card">
+          <div class="output-header"><h2>Collection status</h2><button id="collection-refresh" type="button" class="ghost">Refresh</button></div>
+          <div id="collection-pills" class="status-pills"></div>
+          <details class="accordion nested-accordion">
+            <summary><span>Raw collection JSON</span></summary>
+            <pre id="collection-status" class="bounded-output output-small"></pre>
+          </details>
+        </section>
+      </div>
     </div>
-    <button id="collection-refresh" type="button">Refresh collection status</button><pre id="collection-status"></pre>
   </section>
   <section id="status" class="panel">
-    <p class="hint"><code>/healthz</code> means a service process is running; <code>/readyz</code> means required configuration and upstream dependencies are ready. <code>harness_documents</code> <code>points_count</code> is the number of stored vector chunks; it rises after ingestion and falls after deletion.</p>
-    <button id="status-refresh" type="button">Refresh readiness</button>
-    <pre id="status-output"></pre>
-    <form id="checkpoint-form">
-      <h2>Checkpoint audit</h2>
-      <label>Thread ID <input name="thread_id" required minlength="8" maxlength="128" placeholder="Example: ops-run-0001"></label>
-      <button type="submit">Lookup</button>
-    </form>
-    <pre id="checkpoint-output"></pre>
-    <h2>Audit events</h2>
-    <button id="audit-refresh" type="button">Refresh audit events</button>
-    <pre id="audit-output"></pre>
+    <div class="status-layout">
+      <section class="control-card health-card">
+        <div class="section-heading"><h2>Health &amp; State</h2><button id="status-refresh" type="button" class="ghost">Refresh</button></div>
+        <div id="status-pills" class="status-pills" aria-live="polite"></div>
+        <p class="hint compact-note"><code>/healthz</code> means a process is running; <code>/readyz</code> means configuration and dependencies are ready. <code>points_count</code> is stored vector chunks. Health and audit data load when this section is opened, preserving gateway rate-limit budget.</p>
+        <details class="accordion nested-accordion">
+          <summary><span>Detailed status JSON</span></summary>
+          <pre id="status-output" class="bounded-output output-small"></pre>
+        </details>
+      </section>
+      <section class="control-card">
+        <form id="checkpoint-form">
+          <div class="section-heading"><h2>Checkpoint audit</h2><button type="submit" class="ghost">Lookup</button></div>
+          <label>Thread ID <input name="thread_id" required minlength="8" maxlength="128" placeholder="Example: ops-run-0001"></label>
+        </form>
+        <div id="checkpoint-badges" class="badge-row"></div>
+        <div id="checkpoint-summary" class="cards compact-cards"></div>
+        <details id="checkpoint-detail" class="accordion nested-accordion" data-empty-hide hidden>
+          <summary><span>Checkpoint detail JSON</span></summary>
+          <pre id="checkpoint-output" class="bounded-output output-medium"></pre>
+        </details>
+      </section>
+      <section class="control-card audit-card">
+        <div class="section-heading"><h2>Audit events</h2><button id="audit-refresh" type="button" class="ghost">Refresh</button></div>
+        <div id="audit-events" class="bounded-output audit-list output-large" data-empty-hide hidden></div>
+        <details id="audit-raw-details" class="accordion nested-accordion" data-empty-hide hidden>
+          <summary><span>Raw audit JSON</span></summary>
+          <pre id="audit-output" class="bounded-output output-medium"></pre>
+        </details>
+      </section>
+    </div>
   </section>
 </main>
 <script src="/static/app.js"></script>

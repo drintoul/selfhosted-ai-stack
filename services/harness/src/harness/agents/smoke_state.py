@@ -36,14 +36,28 @@ class SmokeGraphState(TypedDict, total=False):
 
     query: Required[str]
     correlation_id: Required[str]
+    research_queries: list[str]
+    planner_status: str | None
     search_results: list[dict[str, Any]]
     selected_url: str | None
+    selected_urls: list[str]
+    selected_sources: list[dict[str, Any]]
     extracted_content: str | None
     source_adapter: Literal["scrape", "browser"] | None
+    source_documents: list[dict[str, Any]]
     synthesis: str | None
     errors: list[dict[str, Any]]
     step_trace: list[dict[str, Any]]
     status: Literal["ok", "error"] | None
+
+
+class SmokeSourceDocument(ContractModel):
+    index: int = Field(ge=1, le=3)
+    url: AnyHttpUrl
+    title: str = Field(default="", max_length=512)
+    research_query: str = Field(default="", max_length=512)
+    adapter: Literal["scrape", "browser"]
+    chars: int = Field(ge=0, le=12000)
 
 
 class SmokeRunOutput(ContractModel):
@@ -51,7 +65,11 @@ class SmokeRunOutput(ContractModel):
     query: str = Field(min_length=1, max_length=512)
     correlation_id: str = Field(min_length=1, max_length=128)
     thread_id: str = Field(min_length=1, max_length=128)
+    research_queries: list[str] = Field(default_factory=list, max_length=3)
+    planner_status: str | None = Field(default=None, max_length=64)
     selected_url: AnyHttpUrl | None
+    selected_urls: list[AnyHttpUrl] = Field(default_factory=list, max_length=3)
+    source_documents: list[SmokeSourceDocument] = Field(default_factory=list, max_length=3)
     source_adapter: Literal["scrape", "browser"] | None
     synthesis: str | None = Field(default=None, max_length=65536)
     errors: list[SmokeError] = Field(default_factory=list, max_length=128)

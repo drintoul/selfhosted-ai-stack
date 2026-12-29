@@ -55,6 +55,10 @@ async def test_happy_path_returns_structured_output_and_propagates_supplied_ids(
     assert result.structured_content["correlation_id"] == VALID_CORRELATION_ID
     assert result.structured_content["thread_id"] == VALID_THREAD_ID
     assert result.structured_content["step_trace"][0]["node"] == "search_node"
+    assert result.structured_content["research_queries"] == ["example domain"]
+    assert result.structured_content["planner_status"] == "model"
+    assert result.structured_content["selected_urls"] == ["https://example.com/"]
+    assert result.structured_content["source_documents"][0]["adapter"] == "scrape"
     assert harness.smoke_calls == [
         {
             "payload": {

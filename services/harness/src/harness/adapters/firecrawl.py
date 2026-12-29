@@ -131,7 +131,7 @@ class FirecrawlScraperAdapter(ScraperAdapter):
     async def scrape(self, request: ScrapeRequest) -> ScrapeResponse:
         url = str(request.url); self._validate_url(url)
         correlation_id = self._correlation_id(request.correlation_id)
-        payload = {"url": url, "formats": self._formats(list(request.formats)), "timeout": request.timeout_ms}
+        payload = {"url": url, "formats": self._formats(list(request.formats)), "timeout": request.timeout_ms, "onlyMainContent": True}
         envelope = await self._json_request("POST", "/v2/scrape", correlation_id, payload)
         if envelope.get("success") is not True or not isinstance(envelope.get("data"), dict):
             raise FirecrawlScrapeError("firecrawl scrape response was unsuccessful or malformed")

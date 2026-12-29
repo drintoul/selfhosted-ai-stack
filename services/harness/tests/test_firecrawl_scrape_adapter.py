@@ -45,7 +45,7 @@ def test_scrape_success_maps_request_and_normalizes_response():
     assert response.html=="<html></html>" and [str(u) for u in response.links]==["https://example.com/about"] and not response.requires_js
     outbound=seen[0]; assert outbound.url.path=="/v2/scrape"
     assert outbound.headers["authorization"]=="Bearer secret-token" and outbound.headers["X-Correlation-ID"]==CID
-    payload=json.loads(outbound.content); assert payload["formats"]==["markdown","html","rawHtml","links"] and payload["timeout"]==5000
+    payload=json.loads(outbound.content); assert payload["formats"]==["markdown","html","rawHtml","links"] and payload["timeout"]==5000 and payload["onlyMainContent"] is True
 
 
 def test_scrape_javascript_warning_creates_structured_escalation():

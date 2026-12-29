@@ -69,8 +69,8 @@ done
 # Use exact Ollama registry names and tags. These are examples, not a
 # required model set.
 for model in \
-  qwen3:8b \
-  nomic-embed-text
+  qwen3:14b \
+  nomic-embed-text:v1.5
 do
   docker exec ollama-model-puller ollama pull "$model"
 done

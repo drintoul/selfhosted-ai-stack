@@ -1,8 +1,8 @@
 # Self-hosted AI agent stack
 
-This repository is an early, security-first implementation of a self-hosted AI agent stack. It currently provides segmented Docker networks, an ingress-only FastAPI API gateway, an ingress-only MCP Streamable HTTP adapter, a thin Python 3.12 agent harness using FastAPI, LangChain, and LangGraph, independent Ollama inference, independent internal SearXNG metasearch, internal Firecrawl extraction, internal Playwright rendering, live harness adapters for inference/search/scrape/browser rendering, PostgreSQL checkpointing, Qdrant vector storage, and a deterministic checkpointed smoke graph that chains search, extraction, rendering fallback, and synthesis.
+This repository is an early, security-first implementation of a self-hosted AI agent stack. It currently provides segmented Docker networks, an ingress-only FastAPI API gateway, an ingress-only MCP Streamable HTTP adapter, a thin Python 3.12 agent harness using FastAPI, LangChain, and LangGraph, independent Ollama inference, independent internal SearXNG metasearch, internal Firecrawl extraction, internal Playwright rendering, live harness adapters for inference/search/scrape/browser rendering, PostgreSQL checkpointing, Qdrant vector storage, and a checkpointed comparative research smoke graph that plans bounded subqueries, searches them in parallel, extracts multiple egress-validated sources with rendering fallback, and synthesizes citation-aware answers.
 
-It is not yet a complete agent product. UI, production MCP tool coverage, browser sessions/actions, audit-event writes, service-to-service authorization, and production-grade egress controls remain roadmap work.
+It is not yet a complete agent product. production MCP tool coverage, browser sessions/actions, service-to-service authorization, UI authentication/TLS hardening, and production-grade egress controls remain roadmap work.
 
 
 ## Implementation status and roadmap
@@ -10,12 +10,12 @@ It is not yet a complete agent product. UI, production MCP tool coverage, browse
 | Area | Status | Implemented / remaining |
 | --- | --- | --- |
 | Docker network segmentation | Implemented | External `ingress`, `inference`, `web_egress`, and `state` networks with bootstrap and audit scripts. Remaining: service-level authorization and stronger egress enforcement. |
-| Agent harness foundation | Implemented | FastAPI application, strict configuration, correlation IDs, execution budgets, default-deny tool policy, typed adapter contracts, minimal LangGraph invocation, a deterministic search/extract/synthesize smoke graph, and network-disabled tests. Remaining: production planner and tool-using agent workflows. |
-| Local inference | Implemented | Independently deployed Ollama service, internal-only network attachment, local model bind mount, controlled model-pull workflow, and live harness inference adapter. The deterministic smoke graph uses the configured synthesizer role. Remaining: production planner/model routing workflows. |
+| Agent harness foundation | Implemented | FastAPI application, strict configuration, correlation IDs, execution budgets, default-deny tool policy, typed adapter contracts, minimal LangGraph invocation, a bounded planner/multi-source research smoke graph, and network-disabled tests. Remaining: production tool-using agent workflows beyond the deterministic research graph. |
+| Local inference | Implemented | Independently deployed Ollama service, internal-only network attachment, local model bind mount, controlled model-pull workflow, and live harness inference adapter. The smoke graph uses the configured router role for bounded query planning and the synthesizer role for grounded answers. Remaining: production planner/model routing workflows. |
 | Metasearch | Implemented | Independently deployed internal SearXNG service, JSON API configuration, no host port publication, and live harness search adapter with retries, timeouts, correlation headers, typed results, and result-url filtering. Remaining: expose search as an authorized graph tool. |
-| Web scraping / Firecrawl | Implemented | Firecrawl Local extraction service and live scraper adapter with bearer authentication, retries, typed output, crawl polling, and result-url filtering. The deterministic smoke graph invokes extraction. Remaining: production graph tool authorization and full Firecrawl server features. |
-| Browser automation / Playwright | Partially implemented | Internal Playwright rendering service and live browser render adapter exist. The deterministic smoke graph uses rendering as an explicit extraction fallback. Remaining: production graph escalation policy, browser sessions, and controlled click/type actions. |
-| Gateway | Partially implemented | Ingress-only bearer-authenticated FastAPI gateway fronts deterministic smoke execution, RAG ingestion/query/delete/status, checkpoint metadata, and audit-event query routes. It publishes no host port and attaches only to `ingress`. Remaining: production agent routes and stronger distributed rate limiting. |
+| Web scraping / Firecrawl | Implemented | Firecrawl Local extraction service and live scraper adapter with bearer authentication, retries, typed output, crawl polling, and result-url filtering. The smoke graph invokes bounded parallel extraction for up to three selected sources. Remaining: production graph tool authorization and full Firecrawl server features. |
+| Browser automation / Playwright | Partially implemented | Internal Playwright rendering service and live browser render adapter exist. The smoke graph uses rendering as an explicit per-source extraction fallback. Remaining: production graph escalation policy, browser sessions, and controlled click/type actions. |
+| Gateway | Partially implemented | Ingress-only bearer-authenticated FastAPI gateway fronts deterministic comparative smoke execution, RAG ingestion/query/delete/status, checkpoint metadata, and audit-event query routes. It publishes no host port and attaches only to `ingress`. Remaining: production agent routes and stronger distributed rate limiting. |
 | UI | Partially implemented | The LAN-only admin console provides Run & Trace, RAG Explorer, readiness, checkpoint metadata, and audit-event views through a server-side gateway BFF. It is intentionally unauthenticated under the current trusted-LAN deployment decision. Remaining: optional authentication, TLS termination, richer operational controls, and production hardening beyond LAN use. |
 | MCP integration | Partially implemented | Ingress-only bearer-authenticated MCP Streamable HTTP server exposes the `run_agent_smoke`, `rag_ingest`, and `rag_search` tools. It publishes no host port, attaches only to `ingress`, and invokes harness endpoints directly. Remaining: production tool coverage, stronger distributed rate limiting, and broader client-compatibility validation. |
 | Persistent state | Partially implemented | PostgreSQL durable LangGraph checkpoints, audit-event records, and Qdrant vector storage run on the isolated `state` network. The harness wires a PostgreSQL checkpointer, writes bounded audit events for smoke/RAG operations, and exposes bounded audit queries through the gateway and admin UI. Redis is intentionally omitted because there is no current queue/cache/coordination consumer. Remaining: backup/restore, retention, memory lifecycle, and least-privilege database roles. |
@@ -214,8 +214,8 @@ done
 
 # Replace these examples with exact registry model names and tags.
 for model in \
-  qwen3:8b \
-  nomic-embed-text
+  qwen3:14b \
+  nomic-embed-text:v1.5
 do
   docker exec ollama-model-puller ollama pull "$model"
 done
@@ -292,7 +292,7 @@ chmod 600 .env
 docker compose up -d --build
 ```
 
-PostgreSQL stores durable LangGraph checkpoints and is reserved for future audit records. Qdrant stores embedding vectors for retrieval/RAG. Both attach only to the internal `state` network, publish no host ports, use named persistent volumes, drop all capabilities, run with `no-new-privileges`, and have explicit resource and healthcheck limits.
+PostgreSQL stores durable LangGraph checkpoints and bounded operational audit-event records. Qdrant stores embedding vectors for retrieval/RAG. Both attach only to the internal `state` network, publish no host ports, use named persistent volumes, drop all capabilities, run with `no-new-privileges`, and have explicit resource and healthcheck limits.
 
 PostgreSQL runs as the image's `postgres` user. Qdrant uses a small locally built derivative of the pinned upstream image so it can run as a dedicated non-root `qdrant` user with a read-only root filesystem. Qdrant API-key authentication is enabled, telemetry and CORS are disabled, and the harness uses the REST API.
 
@@ -321,7 +321,7 @@ Gateway endpoints:
 
 - `GET /healthz` — unauthenticated process health
 - `GET /readyz` — unauthenticated readiness that checks harness health
-- `POST /v1/run` — bearer-authenticated deterministic smoke execution
+- `POST /v1/run` — bearer-authenticated deterministic comparative smoke execution
 - `POST /v1/rag/ingest` — bearer-authenticated deterministic text/URL ingestion
 - `POST /v1/rag/query` — bearer-authenticated vector retrieval
 - `POST /v1/rag/delete` — bearer-authenticated selector-scoped vector deletion
@@ -446,25 +446,36 @@ docker compose --profile test run --rm harness-test
 
 The test runner builds a separate test image and executes pytest with container networking disabled. No host Python installation, virtual environment, or package installation is required.
 
-### Deterministic smoke graph
+### Deterministic comparative research smoke graph
 
 The harness also contains an operator-triggered smoke graph that verifies the live adapter chain end to end. It is deliberately separate from the minimal `/v1/agent/invoke` path. Smoke execution is checkpointed in PostgreSQL; nested state is stored as JSON-compatible primitives so strict checkpoint deserialization does not reconstruct arbitrary project classes.
+
+The graph is a bounded comparative research loop, not a general autonomous agent:
+
+1. `plan_node` asks the configured router model to rewrite the user question as at most three concise web-search queries. Comparative questions are intended to become entity/option-focused subqueries. Planner output is parsed as JSON when possible, accepts only bounded strings, deduplicates case-insensitively, and falls back deterministically to the original query when the adapter fails or output is malformed.
+2. `search_node` executes the bounded queries in parallel through SearXNG. Each query requests at most eight results, all result URLs are syntax/IP-literal egress validated, duplicates are removed, and at most three sources are selected. Selection first covers distinct subqueries and then fills remaining slots with relevance-ranked results while preferring distinct hostnames where possible. Relevance uses lexical evidence in the title, snippet, URL, and host, with a bounded direct operator-domain preference for entity lookups and a penalty for low-quality social/login-walled sources.
+3. `extract_node` extracts selected sources in parallel. Each source is DNS-resolution egress validated immediately before use. Firecrawl scrape is tried first with main-content extraction enabled; Playwright rendering is the explicit fallback for JavaScript-required, empty, error-status, or scrape-failed pages. Raw source text is retained up to 60,000 characters, then deterministic non-overlapping windows are selected against visible markdown text rather than link targets. Low-text-density navigation/boilerplate windows are excluded. Extraction failures for one source are recoverable while at least one other source succeeds.
+4. `synthesize_node` passes the merged, explicitly delimited source excerpts to the configured synthesizer role as untrusted data. It instructs the model not to invent facts, to scan for quantities and countable-list evidence before answering, to structure comparisons as evidence followed by an answer, not to infer a winner from missing evidence, and to cite factual claims as `[Source N]`.
+
+Bounds are deliberate: at most three research queries, three selected sources, fifteen merged search-result records, 60,000 raw characters per source before relevant-window selection, at most 12,000 retained characters per source, and 18,000 merged source characters. Extraction parallelism does not create additional graph steps; the existing node/execution budget still applies.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "16px"}}}%%
 flowchart TB
     start([START])
-    search_node["search_node<br/>SearXNG search<br/>validate result URLs<br/>select top allowed URL"]
-    extract_node["extract_node<br/>try Firecrawl scrape<br/>fall back to Playwright render"]
-    synthesize_node["synthesize_node<br/>grounded summary<br/>configured synthesizer role"]
+    plan_node["plan_node<br/>router model plans max 3 queries<br/>deterministic original-query fallback"]
+    search_node["search_node<br/>parallel SearXNG subqueries<br/>validate URLs; select max 3 diverse sources"]
+    extract_node["extract_node<br/>parallel per-source extraction<br/>Firecrawl first, Playwright fallback"]
+    synthesize_node["synthesize_node<br/>grounded comparative answer<br/>[Source N] citations"]
     success_node["success_node"]
     error_node["error_node"]
     finish([END])
 
-    start --> search_node
-    search_node -->|safe URL selected| extract_node
-    search_node -->|no safe URL| error_node
-    extract_node -->|content extracted by scrape or browser| synthesize_node
+    start --> plan_node
+    plan_node --> search_node
+    search_node -->|safe source selected| extract_node
+    search_node -->|no safe source| error_node
+    extract_node -->|at least one source extracted| synthesize_node
     extract_node -->|all extraction failed| error_node
     synthesize_node -->|synthesis completed| success_node
     synthesize_node -->|inference failed| error_node
@@ -474,7 +485,7 @@ flowchart TB
     classDef work fill:#fef3c7,stroke:#b45309,color:#111827;
     classDef success fill:#bbf7d0,stroke:#047857,color:#111827;
     classDef failure fill:#fecaca,stroke:#b91c1c,color:#111827;
-    class search_node,extract_node,synthesize_node work;
+    class plan_node,search_node,extract_node,synthesize_node work;
     class start,success_node,finish success;
     class error_node failure;
 ```
@@ -488,7 +499,7 @@ docker exec agent-harness python -m harness.smoke \
   --thread-id live-smoke-thread-001
 ```
 
-The command prints structured JSON containing the terminal status, correlation ID, checkpoint thread ID, selected URL, source adapter (`scrape` or `browser`), synthesis, errors, step trace, and extracted-content metadata. Omitting `--thread-id` generates a fresh UUID thread; supplying the same thread ID intentionally continues that checkpointed thread. It exits nonzero when the graph reaches the explicit terminal error state. The synthesizer model is selected only through `INFERENCE_SYNTHESIZER_MODEL`; the graph contains no hardcoded model names.
+The command prints structured JSON containing the terminal status, correlation ID, checkpoint thread ID, planner status, bounded research queries, compatibility `selected_url`/`source_adapter` fields, up to three `selected_urls` and `source_documents`, synthesis, errors, step trace, and extracted-content metadata. Each source document reports its index, URL, title, research query, extraction adapter, and retained character count. Omitting `--thread-id` generates a fresh UUID thread; supplying the same thread ID intentionally continues that checkpointed thread. It exits nonzero when the graph reaches the explicit terminal error state. Router and synthesizer models are selected only through `INFERENCE_ROUTER_MODEL` and `INFERENCE_SYNTHESIZER_MODEL`; the graph contains no hardcoded model names. Because one run invokes both roles, the two aliases must refer to models that can remain co-resident in the Ollama runtime. This deployment intentionally aliases both roles to `qwen3:14b`; use a smaller distinct router only when the local GPU/memory layout can keep it loaded alongside the synthesizer without model swapping.
 
 ## Harness API
 

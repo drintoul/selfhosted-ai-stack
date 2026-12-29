@@ -39,12 +39,25 @@ def smoke_result(correlation_id="corr-test-0001", thread_id="thread-test-0001"):
         "query": "test query",
         "correlation_id": correlation_id,
         "thread_id": thread_id,
+        "research_queries": ["test query"],
+        "planner_status": "model",
         "selected_url": "https://example.com/article",
+        "selected_urls": ["https://example.com/article"],
+        "source_documents": [
+            {
+                "index": 1,
+                "url": "https://example.com/article",
+                "title": "Example",
+                "research_query": "test query",
+                "adapter": "scrape",
+                "chars": 24,
+            }
+        ],
         "source_adapter": "scrape",
         "synthesis": "Grounded smoke synthesis.",
         "errors": [],
         "step_trace": [{"node": "success_node", "status": "completed", "detail": "terminal success"}],
-        "steps_used": 3,
+        "steps_used": 4,
         "search_result_count": 1,
         "extracted_content_chars": 24,
         "extracted_content_preview": "Grounded source content.",
@@ -218,6 +231,9 @@ def test_happy_path_forwards_query_thread_and_correlation():
     assert correlation_id == "corr-test-0001"
     assert response.json()["correlation_id"] == "corr-test-0001"
     assert response.json()["thread_id"] == "thread-test-0001"
+    assert response.json()["research_queries"] == ["test query"]
+    assert response.json()["selected_urls"] == ["https://example.com/article"]
+    assert response.json()["source_documents"][0]["research_query"] == "test query"
     assert response.headers["X-Correlation-ID"] == "corr-test-0001"
 
 

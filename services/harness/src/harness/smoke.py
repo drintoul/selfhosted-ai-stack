@@ -6,7 +6,7 @@ import uuid
 
 from harness.adapters.live import build_live_adapters
 from harness.agents.smoke_graph import build_smoke_graph
-from harness.agents.smoke_state import SmokeError, SmokeGraphState, SmokeRunOutput, SmokeStepTrace
+from harness.agents.smoke_state import SmokeError, SmokeGraphState, SmokeRunOutput, SmokeSourceDocument, SmokeStepTrace
 from harness.config import Settings, load_settings
 from harness.logging import correlation_id_context
 from harness.persistence.postgres import open_postgres_checkpointer
@@ -22,7 +22,11 @@ def smoke_output_from_state(state: SmokeGraphState, budget: ExecutionBudget, thr
         query=state["query"],
         correlation_id=state["correlation_id"],
         thread_id=thread_id,
+        research_queries=list(state.get("research_queries", [])),
+        planner_status=state.get("planner_status"),
         selected_url=state.get("selected_url"),
+        selected_urls=list(state.get("selected_urls", [])),
+        source_documents=[SmokeSourceDocument.model_validate(item) for item in state.get("source_documents", [])],
         source_adapter=state.get("source_adapter"),
         synthesis=state.get("synthesis"),
         errors=[SmokeError.model_validate(item) for item in state.get("errors", [])],
@@ -51,9 +55,14 @@ async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings
     initial_state: SmokeGraphState = {
         "query": query,
         "correlation_id": correlation_id,
+        "research_queries": [],
+        "planner_status": None,
         "search_results": [],
         "selected_url": None,
+        "selected_urls": [],
+        "selected_sources": [],
         "extracted_content": None,
+        "source_documents": [],
         "source_adapter": None,
         "synthesis": None,
         "errors": [],

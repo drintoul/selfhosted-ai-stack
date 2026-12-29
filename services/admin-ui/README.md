@@ -20,7 +20,7 @@ The browser never receives `ADMIN_UI_GATEWAY_API_KEY` or `GATEWAY_API_KEY`. The 
 
 ## Console screens
 
-- **Run & Trace** — execute `/api/run`, display synthesis, errors, ordered step trace, extraction metadata, thread/correlation IDs, and raw structured output.
+- **Run & Trace** — execute `/api/run`, display the bounded research plan, source-document provenance, synthesis, errors, ordered step trace, extraction metadata, thread/correlation IDs, and raw structured output.
 - **RAG Explorer** — ingest exactly one of text or URL, search vectors with scores and provenance, and inspect collection status.
 - **Readiness & Audit** — inspect gateway/RAG availability, bounded checkpoint metadata by thread ID, and recent audit events. Raw serialized checkpoint contents and raw prompts/document text are not exposed.
 

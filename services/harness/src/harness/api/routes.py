@@ -152,7 +152,13 @@ async def invoke_smoke_graph(payload: SmokeInvokeRequest, request: Request) -> S
         correlation_id=payload.correlation_id,
         thread_id=thread_id,
         status=result.status,
-        metadata={"source_adapter": result.source_adapter, "steps_used": result.steps_used, "search_result_count": result.search_result_count},
+        metadata={
+            "source_adapter": result.source_adapter,
+            "steps_used": result.steps_used,
+            "search_result_count": result.search_result_count,
+            "research_query_count": len(result.research_queries),
+            "source_count": len(result.source_documents),
+        },
     )
     return result
 

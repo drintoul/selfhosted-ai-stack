@@ -30,12 +30,25 @@ class RunStepTrace(ContractModel):
     detail: str = Field(default="", max_length=1024)
 
 
+class RunSourceDocument(ContractModel):
+    index: int = Field(ge=1, le=3)
+    url: AnyHttpUrl
+    title: str = Field(default="", max_length=512)
+    research_query: str = Field(default="", max_length=512)
+    adapter: Literal["scrape", "browser"]
+    chars: int = Field(ge=0, le=12000)
+
+
 class RunResponse(ContractModel):
     status: Literal["ok", "error"]
     query: str = Field(min_length=1, max_length=512)
     correlation_id: str = Field(min_length=1, max_length=128)
     thread_id: str = Field(min_length=1, max_length=128)
+    research_queries: list[str] = Field(default_factory=list, max_length=3)
+    planner_status: str | None = Field(default=None, max_length=64)
     selected_url: AnyHttpUrl | None
+    selected_urls: list[AnyHttpUrl] = Field(default_factory=list, max_length=3)
+    source_documents: list[RunSourceDocument] = Field(default_factory=list, max_length=3)
     source_adapter: Literal["scrape", "browser"] | None
     synthesis: str | None = Field(default=None, max_length=65536)
     errors: list[RunError] = Field(default_factory=list, max_length=128)
