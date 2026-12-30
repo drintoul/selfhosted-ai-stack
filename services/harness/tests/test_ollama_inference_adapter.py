@@ -27,6 +27,7 @@ def make_adapter(handler, *, max_retries=0):
         max_retries=max_retries,
         retry_backoff_ms=0,
         correlation_id_header="X-Correlation-ID",
+        keep_alive="24h",
         client=client,
     )
     return adapter, client, requests
@@ -123,6 +124,7 @@ def test_embed_posts_inputs_and_parses_embeddings():
     assert json.loads(seen[0].content) == {
         "model": "test-embeddings-model",
         "input": ["first", "second"],
+        "keep_alive": "24h",
         "options": {"num_thread": 8},
     }
 
@@ -256,4 +258,99 @@ def test_incomplete_role_mapping_is_rejected():
             max_retries=0,
             retry_backoff_ms=0,
             correlation_id_header="X-Correlation-ID",
+            keep_alive="24h",
         )
+
+
+def test_keep_alive_is_included_in_chat_and_embed_payloads():
+    captured = []
+
+    def handler(request):
+        captured.append(json.loads(request.content))
+        if request.url.path == "/api/chat":
+            return httpx.Response(200, json=chat_response())
+        return httpx.Response(200, json={"model": "test-embeddings-model", "embeddings": [[0.1, 0.2]]})
+
+    adapter, client, _ = make_adapter(handler)
+    run_generate(adapter, chat_request())
+    run_embed(adapter, EmbeddingRequest(inputs=["hello"], correlation_id=CORRELATION_ID))
+    asyncio.run(client.aclose())
+    assert captured[0]["keep_alive"] == "24h"
+    assert captured[1]["keep_alive"] == "24h"
+
+
+def test_load_duration_is_surfaced_on_chat_and_embed_responses():
+    def handler(request):
+        if request.url.path == "/api/chat":
+            body = chat_response()
+            body["load_duration"] = 2_500_000_000
+            return httpx.Response(200, json=body)
+        return httpx.Response(200, json={"model": "test-embeddings-model", "embeddings": [[0.1]], "load_duration": 750_000_000})
+
+    adapter, client, _ = make_adapter(handler)
+    chat = run_generate(adapter, chat_request())
+    embed = run_embed(adapter, EmbeddingRequest(inputs=["hello"], correlation_id=CORRELATION_ID))
+    asyncio.run(client.aclose())
+    assert chat.load_duration_ms == 2500
+    assert embed.load_duration_ms == 750
+
+
+def test_missing_load_duration_yields_none():
+    def handler(request):
+        return httpx.Response(200, json=chat_response())
+
+    adapter, client, _ = make_adapter(handler)
+    response = run_generate(adapter, chat_request())
+    asyncio.run(client.aclose())
+    assert response.load_duration_ms is None
+
+
+def test_invalid_keep_alive_is_rejected():
+    with pytest.raises(ValueError, match="keep_alive"):
+        OllamaInferenceAdapter(
+            base_url="http://ollama.test",
+            role_models=ROLE_MODELS,
+            embedding_num_threads=8,
+            timeout=httpx.Timeout(1.0),
+            max_retries=0,
+            retry_backoff_ms=0,
+            correlation_id_header="X-Correlation-ID",
+            keep_alive="forever",
+        )
+
+
+
+def test_warmup_tolerates_total_adapter_failure():
+    import asyncio as aio
+    from harness.main import warmup_inference_models
+
+    class FailingAdapter:
+        role_models = {ModelRole.ROUTER: "x", ModelRole.SYNTHESIZER: "x", ModelRole.EMBEDDINGS: "y"}
+
+        async def generate(self, request):
+            raise RuntimeError("ollama down")
+
+        async def embed(self, request):
+            raise RuntimeError("ollama down")
+
+    aio.run(warmup_inference_models(FailingAdapter(), attempts=2, retry_delay_s=0))
+
+
+def test_warmup_covers_distinct_models_once():
+    import asyncio as aio
+    from harness.main import warmup_inference_models
+
+    calls = []
+
+    class RecordingAdapter:
+        role_models = {ModelRole.ROUTER: "same-model", ModelRole.SYNTHESIZER: "same-model", ModelRole.EMBEDDINGS: "embed-model"}
+
+        async def generate(self, request):
+            calls.append(("chat", request.role))
+
+        async def embed(self, request):
+            calls.append(("embed", len(request.inputs)))
+
+    aio.run(warmup_inference_models(RecordingAdapter(), attempts=1, retry_delay_s=0))
+    assert len([call for call in calls if call[0] == "chat"]) == 1
+    assert len([call for call in calls if call[0] == "embed"]) == 1

@@ -46,6 +46,7 @@
         </details>
         <div id="run-badges" class="badge-row"></div>
         <div id="run-summary" class="cards compact-cards"></div>
+        <div id="run-graph" class="workflow-graph" hidden aria-label="Workflow path"></div>
         <details id="run-research-accordion" class="accordion result-accordion" data-empty-hide hidden>
           <summary><span>Research plan</span><span id="run-research-meta" class="summary-meta"></span></summary>
           <div id="run-research-body" class="research-body"></div>
@@ -53,6 +54,10 @@
         <details id="run-sources-accordion" class="accordion result-accordion" data-empty-hide hidden>
           <summary><span>Source documents</span><span id="run-sources-meta" class="summary-meta"></span></summary>
           <div id="run-sources" class="bounded-output source-list output-medium"></div>
+        </details>
+        <details id="run-kb-accordion" class="accordion result-accordion" data-empty-hide hidden>
+          <summary><span>Local knowledge base</span><span id="run-kb-meta" class="summary-meta"></span></summary>
+          <div id="run-kb" class="bounded-output hit-list output-medium"></div>
         </details>
         <details id="run-errors-accordion" class="accordion result-accordion" data-empty-hide hidden>
           <summary><span>Errors</span><span id="run-errors-meta" class="summary-meta"></span></summary>

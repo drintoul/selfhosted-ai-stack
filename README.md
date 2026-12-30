@@ -453,30 +453,37 @@ The harness also contains an operator-triggered smoke graph that verifies the li
 The graph is a bounded comparative research loop, not a general autonomous agent:
 
 1. `plan_node` asks the configured router model to rewrite the user question as at most three concise web-search queries. Comparative questions are intended to become entity/option-focused subqueries. Planner output is parsed as JSON when possible, accepts only bounded strings, deduplicates case-insensitively, and falls back deterministically to the original query when the adapter fails or output is malformed.
-2. `search_node` executes the bounded queries in parallel through SearXNG. Each query requests at most eight results, all result URLs are syntax/IP-literal egress validated, duplicates are removed, and at most three sources are selected. Selection first covers distinct subqueries and then fills remaining slots with relevance-ranked results while preferring distinct hostnames where possible. Relevance uses lexical evidence in the title, snippet, URL, and host, with a bounded direct operator-domain preference for entity lookups and a penalty for low-quality social/login-walled sources.
-3. `extract_node` extracts selected sources in parallel. Each source is DNS-resolution egress validated immediately before use. Firecrawl scrape is tried first with main-content extraction enabled; Playwright rendering is the explicit fallback for JavaScript-required, empty, error-status, or scrape-failed pages. Raw source text is retained up to 60,000 characters, then deterministic non-overlapping windows are selected against visible markdown text rather than link targets. Low-text-density navigation/boilerplate windows are excluded. Extraction failures for one source are recoverable while at least one other source succeeds.
-4. `synthesize_node` passes the merged, explicitly delimited source excerpts to the configured synthesizer role as untrusted data. It instructs the model not to invent facts, to scan for quantities and countable-list evidence before answering, to structure comparisons as evidence followed by an answer, not to infer a winner from missing evidence, and to cite factual claims as `[Source N]`.
+2. `retrieve_node` queries the indexed `harness_documents` knowledge base with the original user question using the configured `SMOKE_RAG_LIMIT` and `SMOKE_RAG_SCORE_THRESHOLD`. Retrieved chunks are carried in state with point IDs, similarity scores, and provenance metadata. Retrieval failure is always recoverable: the web path continues and the error is recorded.
+3. `search_node` executes the bounded queries in parallel through SearXNG. Each query requests at most eight results, all result URLs are syntax/IP-literal egress validated, duplicates are removed, and at most three sources are selected. Selection first covers distinct subqueries and then fills remaining slots with relevance-ranked results while preferring distinct hostnames where possible. Relevance uses lexical evidence in the title, snippet, URL, and host, with a bounded direct operator-domain preference for entity lookups and a penalty for low-quality social/login-walled sources. When search yields no usable sources but knowledge base hits exist, the failure degrades gracefully: the graph skips extraction and synthesizes from local evidence instead of terminating.
+4. `extract_node` extracts selected sources in parallel. Each source is DNS-resolution egress validated immediately before use. Firecrawl scrape is tried first with main-content extraction enabled; Playwright rendering is the explicit fallback for JavaScript-required, empty, error-status, or scrape-failed pages. Raw source text is retained up to 60,000 characters, then deterministic non-overlapping windows are selected against visible markdown text rather than link targets. Low-text-density navigation/boilerplate windows are excluded. Extraction failures for one source are recoverable while at least one other source succeeds. If every extraction fails but knowledge base hits exist, the graph still synthesizes from local evidence.
+5. `synthesize_node` passes the explicitly delimited evidence to the configured synthesizer role as untrusted data: knowledge base chunks first (prefixed with point ID, similarity score, and provenance), then web source excerpts. It instructs the model not to invent facts, to scan for quantities and countable-list evidence before answering, to structure comparisons as evidence followed by an answer, not to infer a winner from missing evidence, and to cite factual claims as `[Source N]` for web evidence or `[KB N]` for local knowledge base chunks. For questions about local or indexed documents or this stack's own architecture, knowledge base evidence is authoritative; the model must flag explicitly which parts of the answer are not covered by local documents and must never fabricate knowledge base contents or provenance. Runs terminate with an error only when neither web nor local retrieval produced any usable evidence.
 
-Bounds are deliberate: at most three research queries, three selected sources, fifteen merged search-result records, 60,000 raw characters per source before relevant-window selection, at most 12,000 retained characters per source, and 18,000 merged source characters. Extraction parallelism does not create additional graph steps; the existing node/execution budget still applies.
+The inference adapter pins Ollama models in memory with the configured `INFERENCE_KEEP_ALIVE` duration (default `24h` in the example environment) so repeated runs do not cold-load models after the Ollama default five-minute expiry. At harness startup a bounded background warmup preloads the distinct router/synthesizer chat models and the embeddings model; warmup failures are logged and retried without blocking startup. Chat and embedding `load_duration` values reported by Ollama are surfaced in node `step_trace` details (`model_load=`/`embed_load=`) so one-time cold loads are distinguishable from generation latency. The configured models must fit in VRAM simultaneously when pinned; a larger model set can cause unload/reload ping-ponging that is worse than cold starts.
+
+Bounds are deliberate: at most three research queries, three selected sources, fifteen merged search-result records, eight knowledge base hits, 60,000 raw characters per source before relevant-window selection, at most 12,000 retained characters per source, 18,000 merged source characters, and 6,000 merged knowledge base prompt characters. Extraction parallelism does not create additional graph steps; the existing node/execution budget still applies.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "16px"}}}%%
 flowchart TB
     start([START])
     plan_node["plan_node<br/>router model plans max 3 queries<br/>deterministic original-query fallback"]
+    retrieve_node["retrieve_node<br/>local KB vector search<br/>recoverable on failure"]
     search_node["search_node<br/>parallel SearXNG subqueries<br/>validate URLs; select max 3 diverse sources"]
     extract_node["extract_node<br/>parallel per-source extraction<br/>Firecrawl first, Playwright fallback"]
-    synthesize_node["synthesize_node<br/>grounded comparative answer<br/>[Source N] citations"]
+    synthesize_node["synthesize_node<br/>grounded hybrid answer<br/>[Source N]/[KB N] citations"]
     success_node["success_node"]
     error_node["error_node"]
     finish([END])
 
     start --> plan_node
-    plan_node --> search_node
+    plan_node --> retrieve_node
+    retrieve_node --> search_node
     search_node -->|safe source selected| extract_node
-    search_node -->|no safe source| error_node
+    search_node -->|no sources; KB hits exist| synthesize_node
+    search_node -->|no evidence at all| error_node
     extract_node -->|at least one source extracted| synthesize_node
-    extract_node -->|all extraction failed| error_node
+    extract_node -->|extraction failed; KB hits exist| synthesize_node
+    extract_node -->|no evidence at all| error_node
     synthesize_node -->|synthesis completed| success_node
     synthesize_node -->|inference failed| error_node
     success_node --> finish
@@ -485,7 +492,7 @@ flowchart TB
     classDef work fill:#fef3c7,stroke:#b45309,color:#111827;
     classDef success fill:#bbf7d0,stroke:#047857,color:#111827;
     classDef failure fill:#fecaca,stroke:#b91c1c,color:#111827;
-    class plan_node,search_node,extract_node,synthesize_node work;
+    class plan_node,retrieve_node,search_node,extract_node,synthesize_node work;
     class start,success_node,finish success;
     class error_node failure;
 ```

@@ -221,3 +221,16 @@ button.mini{padding:.14rem .42rem;font-size:.7rem;border-radius:999px}
 .result-accordion>.badge-row{margin:.55rem .65rem 0}
 .result-accordion>.cards{margin:.45rem .65rem .55rem}
 #ingest-result-accordion>.nested-accordion{margin:.55rem .65rem .65rem}
+.workflow-graph{display:flex;align-items:center;flex-wrap:wrap;gap:.15rem;padding:.45rem .6rem;border:1px solid var(--border);border-radius:.6rem;background:var(--panel);overflow-x:auto}
+.wf-node{display:flex;flex-direction:column;align-items:center;min-width:4.2rem;padding:.3rem .5rem;border:1px solid var(--border);border-radius:.45rem;background:var(--input);font-size:.72rem;line-height:1.25;white-space:nowrap}
+.wf-node b{font-size:.78rem}
+.wf-node span{opacity:.75;font-size:.66rem}
+.wf-node.completed{border-color:var(--good)}
+.wf-node.completed span{color:var(--good);opacity:1}
+.wf-node.failed{border-color:var(--bad)}
+.wf-node.failed span{color:var(--bad);opacity:1}
+.wf-node.skipped{border-style:dashed;opacity:.55}
+.wf-node.pending{opacity:.35}
+.wf-arrow{color:var(--muted);font-size:.85rem;padding:0 .1rem;flex:none}
+.kb-hit{margin:.4rem .55rem}
+.kb-hit .hit-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.82rem;max-height:14rem;overflow:auto;margin:.4rem 0;padding:.45rem;border:1px solid var(--border);border-radius:.4rem;background:var(--input)}

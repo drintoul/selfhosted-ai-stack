@@ -154,7 +154,9 @@ function beginOperation(prefix,payload,phase,note){
 }
 
 function resetRunOutputs(){
-  for(const id of ['run-research-body','run-sources','run-errors','run-synthesis','run-extraction-preview','run-trace','run-raw']) hideOutput(id);
+  for(const id of ['run-research-body','run-sources','run-kb','run-errors','run-synthesis','run-extraction-preview','run-trace','run-raw']) hideOutput(id);
+  byId('run-graph').hidden=true; byId('run-graph').innerHTML='';
+  byId('run-kb').innerHTML=''; byId('run-kb-meta').textContent='';
   for(const id of ['run-errors','run-trace']) byId(id).innerHTML='';
   byId('run-research-body').innerHTML=''; byId('run-sources').innerHTML='';
   for(const id of ['run-synthesis','run-extraction-preview','run-raw']) byId(id).textContent='';
@@ -198,6 +200,55 @@ function renderErrorList(target,errors){
     return `<li><div class="step-top"><b>${escapeHtml(node)}</b><span class="${recoverable?'warn-text':'error'}">${recoverable?'recoverable':'error'}</span></div><p>${escapeHtml(message)}</p></li>`;
   }).join('');
 }
+const WORKFLOW_NODES=[['plan_node','plan'],['retrieve_node','retrieve'],['search_node','search'],['extract_node','extract'],['synthesize_node','synthesize']];
+function renderWorkflowGraph(result){
+  const trace=Array.isArray(result.step_trace)?result.step_trace:[];
+  if(!trace.length) return;
+  const byNode={};
+  for(const step of trace) byNode[step.node]=step;
+  const tracedNames=new Set(trace.map(step=>step.node));
+  const furthest=Math.max(...WORKFLOW_NODES.map(([name],index)=>tracedNames.has(name)?index:-1),-1);
+  const terminalReached=tracedNames.has('success_node')||tracedNames.has('error_node');
+  const parts=[];
+  WORKFLOW_NODES.forEach(([name,label],index)=>{
+    let state='pending';
+    if(byNode[name]) state=byNode[name].status==='completed'?'completed':'failed';
+    else if(index<furthest||(terminalReached&&index<=furthest+1)) state='skipped';
+    const detail=byNode[name]?escapeHtml(byNode[name].detail||''):state;
+    parts.push(`<span class="wf-node ${state}" title="${detail}"><b>${escapeHtml(label)}</b><span>${escapeHtml(state)}</span></span>`);
+    if(index<WORKFLOW_NODES.length-1) parts.push('<span class="wf-arrow" aria-hidden="true">→</span>');
+  });
+  const terminal=tracedNames.has('success_node')?['outcome','ok']:tracedNames.has('error_node')?['outcome','error']:null;
+  if(terminal){
+    parts.push('<span class="wf-arrow" aria-hidden="true">→</span>');
+    parts.push(`<span class="wf-node ${terminal[1]==='ok'?'completed':'failed'}"><b>${escapeHtml(terminal[0])}</b><span>${escapeHtml(result.status||terminal[1])}</span></span>`);
+  }
+  const graph=byId('run-graph');
+  graph.innerHTML=parts.join('');
+  graph.hidden=false;
+}
+function renderRagHits(result){
+  const hits=Array.isArray(result.rag_hits)?result.rag_hits:[];
+  if(!hits.length) return;
+  byId('run-kb').innerHTML=hits.map((hit,position)=>{
+    const metadata=hit.metadata&&typeof hit.metadata==='object'?hit.metadata:{};
+    const title=metadata.topic||metadata.source_url||metadata.source||`hit ${position+1}`;
+    const provenanceCards=cards([
+      ['source',metadata.source],['topic',metadata.topic],['source_url',metadata.source_url],
+      ['ingested_at',metadata.ingested_at],['chunk',metadata.chunk_index!==undefined?`${metadata.chunk_index+1}/${metadata.chunk_count||'?'}`:null]
+    ]);
+    return `<details class="accordion nested-accordion kb-hit" ${position===0?'open':''}>
+      <summary><span>KB ${position+1} · score ${escapeHtml(Number(hit.score||0).toFixed(3))} · ${escapeHtml(title)}</span></summary>
+      <div class="hit-body">
+        <div class="badge-row">${copyBadge('point_id',hit.id)}${copyBadge('content_hash',metadata.content_hash)}${copyBadge('correlation_id',metadata.correlation_id)}</div>
+        <pre class="hit-text">${escapeHtml(hit.text||'')}</pre>
+        ${provenanceCards?`<div class="cards compact-cards">${provenanceCards}</div>`:''}
+      </div>
+    </details>`;
+  }).join('');
+  byId('run-kb-meta').textContent=`${hits.length} hit${hits.length===1?'':'s'} · ${escapeHtml(result.rag_status||'ok')}`;
+  revealOutput('run-kb',true);
+}
 function renderRunFailure(error){
   byId('run-summary').innerHTML=cards([['status','client_error']]);
   renderErrorList(byId('run-errors'),[{node:'client',message:error.message||String(error),recoverable:false}]);
@@ -208,8 +259,10 @@ function renderRunResult(result){
   byId('run-badges').innerHTML=copyBadge('correlation_id',result.correlation_id)+copyBadge('thread_id',result.thread_id);
   byId('run-summary').innerHTML=cards([
     ['status',result.status],['selected_url',result.selected_url],['source_adapter',result.source_adapter],
+    ['rag_status',result.rag_status],['rag_hits',result.rag_hit_count],
     ['steps_used',result.steps_used],['search_results',result.search_result_count],['extracted_chars',result.extracted_content_chars],['errors',(result.errors||[]).length]
   ]);
+  renderWorkflowGraph(result);
   const errors=Array.isArray(result.errors)?result.errors:[];
   if(errors.length){
     renderErrorList(byId('run-errors'),errors);
@@ -218,6 +271,7 @@ function renderRunResult(result){
   }
   renderResearchPlan(result);
   renderSourceDocuments(result);
+  renderRagHits(result);
   if(result.synthesis){
     show(byId('run-synthesis'),result.synthesis);
     byId('run-synthesis-meta').textContent=`${String(result.synthesis).length} chars`;

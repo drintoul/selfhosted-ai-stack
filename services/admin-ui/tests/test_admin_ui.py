@@ -234,6 +234,14 @@ def test_static_assets_include_operator_guidance_and_compact_layout():
     assert "audit-accordion" in script.text
     assert "beginOperation" in script.text
     assert "tabDataLoaded" in script.text
+    assert "run-graph" in index.text
+    assert "run-kb" in index.text
+    assert "Local knowledge base" in index.text
+    assert "renderWorkflowGraph" in script.text
+    assert "renderRagHits" in script.text
+    assert "WORKFLOW_NODES" in script.text
+    assert ".workflow-graph" in styles.text
+    assert ".wf-node.skipped" in styles.text
     assert "overflow-x:hidden" in styles.text.replace(" ", "")
     assert "max-height:48vh" in styles.text
     assert "flex:0 0 auto" in styles.text

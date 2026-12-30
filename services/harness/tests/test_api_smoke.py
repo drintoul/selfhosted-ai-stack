@@ -4,7 +4,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from harness.config import Settings
 from harness.main import create_app
-from test_smoke_graph import RecordingBrowserAdapter, RecordingInferenceAdapter, RecordingScraperAdapter, RecordingSearchAdapter
+from test_smoke_graph import RecordingBrowserAdapter, RecordingInferenceAdapter, RecordingScraperAdapter, RecordingSearchAdapter, RecordingVectorAdapter, kb_hit
 
 
 def make_settings() -> Settings:
@@ -27,6 +27,7 @@ def make_settings() -> Settings:
         inference_pool_timeout_ms=2000,
         inference_max_retries=1,
         inference_retry_backoff_ms=250,
+        inference_keep_alive="24h",
         searxng_base_url="http://searxng.test",
         searxng_connect_timeout_ms=2000,
         searxng_read_timeout_ms=15000,
@@ -78,6 +79,8 @@ def make_settings() -> Settings:
         rag_scrape_timeout_ms=30000,
         rag_browser_timeout_ms=30000,
         rag_browser_wait_after_load_ms=1000,
+        smoke_rag_limit=5,
+        smoke_rag_score_threshold=0.45,
     )
 
 
@@ -138,20 +141,22 @@ def test_agent_invoke_denies_tools_by_default(client):
     assert response.status_code == 403
     assert "tools denied" in response.json()["detail"]
 
-def install_smoke_fakes(client):
+def install_smoke_fakes(client, vector=None):
     search = RecordingSearchAdapter()
     scraper = RecordingScraperAdapter()
     browser = RecordingBrowserAdapter()
     inference = RecordingInferenceAdapter()
+    vector = vector if vector is not None else RecordingVectorAdapter()
     client.app.state.search_adapter = search
     client.app.state.scraper_adapter = scraper
     client.app.state.browser_adapter = browser
     client.app.state.inference_adapter = inference
-    return search, scraper, browser, inference
+    client.app.state.vector_adapter = vector
+    return search, scraper, browser, inference, vector
 
 
 def test_agent_smoke_endpoint_executes_graph_and_propagates_ids(client):
-    search, scraper, browser, inference = install_smoke_fakes(client)
+    search, scraper, browser, inference, vector = install_smoke_fakes(client)
     response = client.post(
         "/v1/agent/smoke",
         headers={"X-Correlation-ID": "phase3-test-0001"},
@@ -168,7 +173,7 @@ def test_agent_smoke_endpoint_executes_graph_and_propagates_ids(client):
     assert payload["selected_urls"] == ["https://example.com/article"]
     assert payload["source_documents"][0]["adapter"] == "scrape"
     assert payload["synthesis"] == "Grounded smoke synthesis."
-    assert payload["steps_used"] == 4
+    assert payload["steps_used"] == 5
     assert search.requests[0].correlation_id == "phase3-test-0001"
     assert scraper.requests[0].correlation_id == "phase3-test-0001"
     assert inference.requests[0].correlation_id == "phase3-test-0001"
@@ -206,3 +211,32 @@ def test_agent_smoke_endpoint_rejects_mismatched_correlation_header_and_payload(
         json={"query": "test query", "correlation_id": "phase3-test-0005"},
     )
     assert response.status_code == 400
+
+
+def test_agent_smoke_endpoint_returns_rag_hits_and_kb_only_synthesis(client):
+    hits = [
+        kb_hit(point_id="11fe57c5-cdf3-5c65-8637-3238123ef707", score=0.81, text="Qdrant stores embeddings and supports semantic vector search.", metadata={"source": "phase2-verification", "topic": "vectors"}),
+        kb_hit(point_id="e1193dbe-ef3c-5581-9155-30658d325c5a", score=0.7, text="PostgreSQL stores durable LangGraph checkpoints for the harness.", metadata={"source": "phase2-verification", "topic": "checkpointing"}),
+    ]
+    vector = RecordingVectorAdapter(hits=hits)
+    empty_search = RecordingSearchAdapter(results=[])
+    install_smoke_fakes(client, vector=vector)
+    client.app.state.search_adapter = empty_search
+    response = client.post(
+        "/v1/agent/smoke",
+        headers={"X-Correlation-ID": "phase3-test-rag01"},
+        json={"query": "how do PostgreSQL and Qdrant split responsibilities", "correlation_id": "phase3-test-rag01", "thread_id": "phase3-test-ragth"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "ok"
+    assert payload["rag_status"] == "ok"
+    assert payload["rag_hit_count"] == 2
+    assert payload["rag_hits"][0]["id"] == "11fe57c5-cdf3-5c65-8637-3238123ef707"
+    assert payload["rag_hits"][0]["metadata"]["topic"] == "vectors"
+    assert payload["synthesis"] == "Grounded smoke synthesis."
+    search_errors = [error for error in payload["errors"] if error["node"] == "search_node"]
+    assert len(search_errors) == 1
+    assert search_errors[0]["recoverable"] is True
+    nodes = [step["node"] for step in payload["step_trace"]]
+    assert nodes == ["plan_node", "retrieve_node", "search_node", "synthesize_node", "success_node"]

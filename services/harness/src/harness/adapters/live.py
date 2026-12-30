@@ -46,6 +46,7 @@ def build_live_adapters(settings: Settings) -> LiveAdapters:
         max_retries=settings.inference_max_retries,
         retry_backoff_ms=settings.inference_retry_backoff_ms,
         correlation_id_header=settings.harness_correlation_id_header,
+        keep_alive=settings.inference_keep_alive,
     )
 
     search_timeout = httpx.Timeout(

@@ -49,6 +49,7 @@ class VectorSearchResponse(ContractModel):
     contract_version: Literal["v1"] = "v1"
     collection: str = Field(min_length=1, max_length=128)
     hits: list[VectorSearchHit] = Field(max_length=50)
+    embedding_load_duration_ms: int | None = Field(default=None, ge=0)
     correlation_id: str | None = Field(default=None, max_length=128)
 
 

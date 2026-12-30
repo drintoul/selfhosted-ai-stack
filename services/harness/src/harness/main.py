@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -9,9 +10,48 @@ from harness.adapters.live import build_live_adapters
 from harness.api.middleware import CorrelationIdMiddleware
 from harness.api.routes import router
 from harness.config import Settings, load_settings
+from harness.contracts.v1.inference import EmbeddingRequest, InferenceMessage, InferenceRequest, ModelRole
 from harness.logging import configure_logging
 from harness.persistence.audit import ensure_audit_schema
 from harness.persistence.postgres import open_postgres_checkpointer
+
+
+
+
+async def warmup_inference_models(inference_adapter, *, attempts: int = 3, retry_delay_s: float = 5.0) -> None:
+    """Preload router, synthesizer, and embeddings models so first-use runs stay warm.
+
+    Runs as a background task so startup is never blocked by cold model loads.
+    Failures are logged and retried a bounded number of times; they never crash
+    the service because Ollama may simply still be starting.
+    """
+    logger = logging.getLogger(__name__)
+    distinct_chat_models = set()
+    for attempt in range(attempts):
+        try:
+            for role in (ModelRole.ROUTER, ModelRole.SYNTHESIZER):
+                model = inference_adapter.role_models.get(role)
+                if model in distinct_chat_models:
+                    continue
+                await inference_adapter.generate(
+                    InferenceRequest(
+                        role=role,
+                        messages=[InferenceMessage(role="user", content="warmup")],
+                        max_tokens=1,
+                        temperature=0.0,
+                    )
+                )
+                distinct_chat_models.add(model)
+            await inference_adapter.embed(EmbeddingRequest(inputs=["warmup"]))
+        except Exception as exc:
+            if attempt + 1 >= attempts:
+                logger.warning("inference warmup failed permanently; first requests may cold-load models", extra={"structured_fields": {"reason": str(exc)[:200]}})
+            else:
+                logger.info("inference warmup attempt failed; retrying", extra={"structured_fields": {"attempt": attempt + 1}})
+                await asyncio.sleep(retry_delay_s)
+            continue
+        logger.info("inference warmup completed", extra={"structured_fields": {"chat_models": sorted(str(model) for model in distinct_chat_models)}})
+        return
 
 
 def create_app(settings: Settings, checkpointer_factory=open_postgres_checkpointer) -> FastAPI:
@@ -30,9 +70,15 @@ def create_app(settings: Settings, checkpointer_factory=open_postgres_checkpoint
         app.state.scraper_adapter = adapters.scraper
         app.state.browser_adapter = adapters.browser
         app.state.vector_adapter = adapters.vector
+        warmup_task = asyncio.create_task(warmup_inference_models(adapters.inference))
         try:
             yield
         finally:
+            warmup_task.cancel()
+            try:
+                await warmup_task
+            except asyncio.CancelledError:
+                pass
             await adapters.aclose()
             await checkpointer_resources.aclose()
 

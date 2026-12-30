@@ -191,9 +191,9 @@ class QdrantVectorAdapter(VectorAdapter):
         if existing_size != dimensions or existing_distance != self.distance:
             raise QdrantVectorError("qdrant collection vector configuration does not match inferred embeddings")
 
-    async def _embed(self, inputs: list[str], correlation_id: str) -> list[list[float]]:
+    async def _embed(self, inputs: list[str], correlation_id: str) -> tuple[list[list[float]], int | None]:
         response = await self.inference_adapter.embed(EmbeddingRequest(inputs=inputs, correlation_id=correlation_id))
-        return response.embeddings
+        return response.embeddings, response.load_duration_ms
 
     async def upsert_texts(self, request: VectorUpsertRequest) -> VectorUpsertResponse:
         correlation_id = self._effective_correlation_id(request.correlation_id)
@@ -201,7 +201,7 @@ class QdrantVectorAdapter(VectorAdapter):
         normalized_metadata = [self._normalized_metadata(document.metadata) for document in request.documents]
         if any("text" in metadata for metadata in normalized_metadata):
             raise QdrantVectorError("document metadata key 'text' is reserved")
-        embeddings = await self._embed(inputs, correlation_id)
+        embeddings, _embedding_load_ms = await self._embed(inputs, correlation_id)
         dimensions = self._validate_embeddings(embeddings, len(inputs))
         await self._ensure_collection(dimensions, correlation_id)
 
@@ -243,7 +243,7 @@ class QdrantVectorAdapter(VectorAdapter):
 
     async def search_text(self, request: VectorSearchRequest) -> VectorSearchResponse:
         correlation_id = self._effective_correlation_id(request.correlation_id)
-        embeddings = await self._embed([request.query], correlation_id)
+        embeddings, embedding_load_ms = await self._embed([request.query], correlation_id)
         self._validate_embeddings(embeddings, 1)
         payload: dict[str, Any] = {
             "vector": embeddings[0],
@@ -283,7 +283,7 @@ class QdrantVectorAdapter(VectorAdapter):
                         metadata=metadata,
                     )
                 )
-            return VectorSearchResponse(collection=self.collection, hits=hits, correlation_id=correlation_id)
+            return VectorSearchResponse(collection=self.collection, hits=hits, embedding_load_duration_ms=embedding_load_ms, correlation_id=correlation_id)
         except (KeyError, TypeError, ValueError, ValidationError) as exc:
             raise QdrantVectorError("qdrant search response failed contract validation") from exc
 

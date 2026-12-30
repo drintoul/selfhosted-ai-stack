@@ -80,6 +80,7 @@ def readyz(request: Request) -> dict[str, object]:
         scraper_adapter=request.app.state.scraper_adapter,
         browser_adapter=request.app.state.browser_adapter,
         inference_adapter=request.app.state.inference_adapter,
+        vector_adapter=request.app.state.vector_adapter,
         checkpointer=request.app.state.checkpointer,
     )
     return {
@@ -144,6 +145,7 @@ async def invoke_smoke_graph(payload: SmokeInvokeRequest, request: Request) -> S
         scraper_adapter=request.app.state.scraper_adapter,
         browser_adapter=request.app.state.browser_adapter,
         inference_adapter=request.app.state.inference_adapter,
+        vector_adapter=request.app.state.vector_adapter,
         checkpointer=request.app.state.checkpointer,
     )
     await record_audit_event(

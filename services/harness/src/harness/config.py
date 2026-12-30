@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     inference_pool_timeout_ms: int
     inference_max_retries: int
     inference_retry_backoff_ms: int
+    inference_keep_alive: str
     searxng_base_url: str
     searxng_connect_timeout_ms: int
     searxng_read_timeout_ms: int
@@ -85,6 +86,8 @@ class Settings(BaseSettings):
     rag_scrape_timeout_ms: int
     rag_browser_timeout_ms: int
     rag_browser_wait_after_load_ms: int
+    smoke_rag_limit: int
+    smoke_rag_score_threshold: float
 
     @field_validator("harness_host")
     @classmethod
@@ -371,6 +374,27 @@ class Settings(BaseSettings):
     def rag_browser_wait_must_be_bounded(cls, value: int) -> int:
         if not 0 <= value <= 30000:
             raise ValueError("RAG_BROWSER_WAIT_AFTER_LOAD_MS must be between 0 and 30000")
+        return value
+
+    @field_validator("inference_keep_alive")
+    @classmethod
+    def inference_keep_alive_must_be_valid(cls, value: str) -> str:
+        if not value or len(value) > 16 or not re.fullmatch(r"-1|0|[0-9]+(?:ns|us|ms|s|m|h)?", value):
+            raise ValueError("INFERENCE_KEEP_ALIVE must be an Ollama duration such as '5m', '24h', '0', or '-1'")
+        return value
+
+    @field_validator("smoke_rag_limit")
+    @classmethod
+    def smoke_rag_limit_must_be_bounded(cls, value: int) -> int:
+        if not 1 <= value <= 8:
+            raise ValueError("SMOKE_RAG_LIMIT must be between 1 and 8")
+        return value
+
+    @field_validator("smoke_rag_score_threshold")
+    @classmethod
+    def smoke_rag_score_threshold_must_be_bounded(cls, value: float) -> float:
+        if not 0.0 <= value <= 1.0:
+            raise ValueError("SMOKE_RAG_SCORE_THRESHOLD must be between 0 and 1")
         return value
 
     @model_validator(mode="after")

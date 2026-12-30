@@ -32,6 +32,7 @@ class OllamaInferenceAdapter(InferenceAdapter):
         max_retries: int,
         retry_backoff_ms: int,
         correlation_id_header: str,
+        keep_alive: str,
         client: httpx.AsyncClient | None = None,
     ) -> None:
         self._validate_base_url(base_url)
@@ -46,12 +47,15 @@ class OllamaInferenceAdapter(InferenceAdapter):
             raise ValueError("retry_backoff_ms must be non-negative")
         if not 1 <= embedding_num_threads <= 128:
             raise ValueError("embedding_num_threads must be between 1 and 128")
+        if not keep_alive or len(keep_alive) > 16 or not re.fullmatch(r"-1|0|[0-9]+(?:ns|us|ms|s|m|h)?", keep_alive):
+            raise ValueError("keep_alive must be an Ollama duration such as '5m', '24h', '0', or '-1'")
 
         self.role_models = dict(role_models)
         self.embedding_num_threads = embedding_num_threads
         self.max_retries = max_retries
         self.retry_backoff_ms = retry_backoff_ms
         self.correlation_id_header = correlation_id_header
+        self.keep_alive = keep_alive
         self._client = client or httpx.AsyncClient(base_url=base_url, timeout=timeout)
         self._owns_client = client is None
 
@@ -128,6 +132,13 @@ class OllamaInferenceAdapter(InferenceAdapter):
             raise OllamaInferenceError(f"ollama response is missing non-negative integer field {field!r}")
         return value
 
+    @staticmethod
+    def _optional_load_duration_ms(data: dict[str, Any]) -> int | None:
+        value = data.get("load_duration")
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            return None
+        return value // 1_000_000
+
     async def generate(self, request: InferenceRequest) -> InferenceResponse:
         correlation_id = self._effective_correlation_id(request.correlation_id)
         configured_model = self.role_models[request.role]
@@ -136,6 +147,7 @@ class OllamaInferenceAdapter(InferenceAdapter):
             "messages": [{"role": message.role, "content": message.content} for message in request.messages],
             "stream": False,
             "think": False,
+            "keep_alive": self.keep_alive,
             "options": {
                 "temperature": request.temperature,
                 "num_predict": request.max_tokens,
@@ -153,6 +165,7 @@ class OllamaInferenceAdapter(InferenceAdapter):
                 content=message["content"],
                 prompt_tokens=self._required_nonnegative_int(data, "prompt_eval_count"),
                 completion_tokens=self._required_nonnegative_int(data, "eval_count"),
+                load_duration_ms=self._optional_load_duration_ms(data),
                 correlation_id=correlation_id,
             )
         except ValidationError as exc:
@@ -163,6 +176,7 @@ class OllamaInferenceAdapter(InferenceAdapter):
         payload = {
             "model": self.role_models[ModelRole.EMBEDDINGS],
             "input": request.inputs,
+            "keep_alive": self.keep_alive,
             "options": {"num_thread": self.embedding_num_threads},
         }
         data = await self._post_json("/api/embed", payload, correlation_id)
@@ -174,6 +188,7 @@ class OllamaInferenceAdapter(InferenceAdapter):
             return EmbeddingResponse(
                 model=self._required_string(data, "model"),
                 embeddings=embeddings,
+                load_duration_ms=self._optional_load_duration_ms(data),
                 correlation_id=correlation_id,
             )
         except ValidationError as exc:

@@ -42,6 +42,7 @@ class InferenceResponse(ContractModel):
     content: str
     prompt_tokens: int = Field(ge=0)
     completion_tokens: int = Field(ge=0)
+    load_duration_ms: int | None = Field(default=None, ge=0)
     correlation_id: str | None = Field(default=None, max_length=128)
 
 
@@ -57,6 +58,7 @@ class EmbeddingResponse(ContractModel):
     role: Literal[ModelRole.EMBEDDINGS] = ModelRole.EMBEDDINGS
     model: str = Field(min_length=1, max_length=256)
     embeddings: list[list[float]] = Field(min_length=1)
+    load_duration_ms: int | None = Field(default=None, ge=0)
     correlation_id: str | None = Field(default=None, max_length=128)
 
     @model_validator(mode="after")

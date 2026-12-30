@@ -6,7 +6,7 @@ import uuid
 
 from harness.adapters.live import build_live_adapters
 from harness.agents.smoke_graph import build_smoke_graph
-from harness.agents.smoke_state import SmokeError, SmokeGraphState, SmokeRunOutput, SmokeSourceDocument, SmokeStepTrace
+from harness.agents.smoke_state import SmokeError, SmokeGraphState, SmokeRagHit, SmokeRunOutput, SmokeSourceDocument, SmokeStepTrace
 from harness.config import Settings, load_settings
 from harness.logging import correlation_id_context
 from harness.persistence.postgres import open_postgres_checkpointer
@@ -28,6 +28,17 @@ def smoke_output_from_state(state: SmokeGraphState, budget: ExecutionBudget, thr
         selected_urls=list(state.get("selected_urls", [])),
         source_documents=[SmokeSourceDocument.model_validate(item) for item in state.get("source_documents", [])],
         source_adapter=state.get("source_adapter"),
+        rag_hits=[
+            SmokeRagHit(
+                id=str(hit.get("id") or "unknown"),
+                score=float(hit.get("score") or 0.0),
+                text=str(hit.get("text") or "")[:2048],
+                metadata=dict(hit.get("metadata") or {}),
+            )
+            for hit in state.get("rag_hits", [])
+        ],
+        rag_status=state.get("rag_status"),
+        rag_hit_count=len(state.get("rag_hits", [])),
         synthesis=state.get("synthesis"),
         errors=[SmokeError.model_validate(item) for item in state.get("errors", [])],
         step_trace=[SmokeStepTrace.model_validate(item) for item in state.get("step_trace", [])],
@@ -38,7 +49,7 @@ def smoke_output_from_state(state: SmokeGraphState, budget: ExecutionBudget, thr
     )
 
 
-async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings: Settings, search_adapter, scraper_adapter, browser_adapter, inference_adapter, checkpointer=None) -> SmokeRunOutput:
+async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings: Settings, search_adapter, scraper_adapter, browser_adapter, inference_adapter, vector_adapter, checkpointer=None) -> SmokeRunOutput:
     budget = ExecutionBudget(
         max_steps=settings.policy_max_steps,
         wall_clock_timeout_ms=settings.policy_wall_clock_timeout_ms,
@@ -50,6 +61,9 @@ async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings
         scraper_adapter=scraper_adapter,
         browser_adapter=browser_adapter,
         inference_adapter=inference_adapter,
+        vector_adapter=vector_adapter,
+        rag_limit=settings.smoke_rag_limit,
+        rag_score_threshold=settings.smoke_rag_score_threshold,
         checkpointer=checkpointer,
     )
     initial_state: SmokeGraphState = {
@@ -64,6 +78,8 @@ async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings
         "extracted_content": None,
         "source_documents": [],
         "source_adapter": None,
+        "rag_hits": [],
+        "rag_status": None,
         "synthesis": None,
         "errors": [],
         "step_trace": [],
@@ -111,6 +127,7 @@ async def _amain(argv: list[str] | None = None) -> int:
             scraper_adapter=adapters.scraper,
             browser_adapter=adapters.browser,
             inference_adapter=adapters.inference,
+            vector_adapter=adapters.vector,
             checkpointer=checkpointer_resources.saver,
         )
     finally:
