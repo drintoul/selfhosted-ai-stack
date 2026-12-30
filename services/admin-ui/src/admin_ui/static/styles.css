@@ -221,6 +221,7 @@ button.mini{padding:.14rem .42rem;font-size:.7rem;border-radius:999px}
 .result-accordion>.badge-row{margin:.55rem .65rem 0}
 .result-accordion>.cards{margin:.45rem .65rem .55rem}
 #ingest-result-accordion>.nested-accordion{margin:.55rem .65rem .65rem}
+.workflow-graph[hidden]{display:none}
 .workflow-graph{display:flex;align-items:center;flex-wrap:wrap;gap:.15rem;padding:.45rem .6rem;border:1px solid var(--border);border-radius:.6rem;background:var(--panel);overflow-x:auto}
 .wf-node{display:flex;flex-direction:column;align-items:center;min-width:4.2rem;padding:.3rem .5rem;border:1px solid var(--border);border-radius:.45rem;background:var(--input);font-size:.72rem;line-height:1.25;white-space:nowrap}
 .wf-node b{font-size:.78rem}
