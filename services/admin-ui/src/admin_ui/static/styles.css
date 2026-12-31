@@ -223,15 +223,28 @@ button.mini{padding:.14rem .42rem;font-size:.7rem;border-radius:999px}
 #ingest-result-accordion>.nested-accordion{margin:.55rem .65rem .65rem}
 .workflow-graph[hidden]{display:none}
 .workflow-graph{display:flex;align-items:center;flex-wrap:wrap;gap:.15rem;padding:.45rem .6rem;border:1px solid var(--border);border-radius:.6rem;background:var(--panel);overflow-x:auto}
-.wf-node{display:flex;flex-direction:column;align-items:center;min-width:4.2rem;padding:.3rem .5rem;border:1px solid var(--border);border-radius:.45rem;background:var(--input);font-size:.72rem;line-height:1.25;white-space:nowrap}
+.wf-node{position:relative;display:flex;flex-direction:column;align-items:center;min-width:4.2rem;padding:.3rem .62rem .3rem .5rem;border:1px solid var(--border);border-radius:.45rem;background:var(--input);font-size:.72rem;line-height:1.25;white-space:nowrap}
 .wf-node b{font-size:.78rem}
 .wf-node span{opacity:.75;font-size:.66rem}
 .wf-node.completed{border-color:var(--good)}
 .wf-node.completed span{color:var(--good);opacity:1}
 .wf-node.failed{border-color:var(--bad)}
 .wf-node.failed span{color:var(--bad);opacity:1}
+.wf-node.running{border-color:var(--warn);animation:wf-pulse 1.4s ease-in-out infinite}
+.wf-node.running span{color:var(--warn);opacity:1}
 .wf-node.skipped{border-style:dashed;opacity:.55}
 .wf-node.pending{opacity:.35}
+.wf-repeat{position:absolute;top:-.48rem;right:-.35rem;min-width:1.05rem;padding:.05rem .2rem;border:1px solid var(--warn);border-radius:999px;background:var(--panel);color:var(--warn);font-size:.62rem;font-weight:700;opacity:1}
+.wf-loop{position:absolute;right:.12rem;bottom:.05rem;color:#93c5fd;font-size:.72rem;opacity:.9}
 .wf-arrow{color:var(--muted);font-size:.85rem;padding:0 .1rem;flex:none}
+@keyframes wf-pulse{
+  0%,100%{box-shadow:0 0 0 0 #fbbf2400}
+  50%{box-shadow:0 0 0 .22rem #fbbf2433}
+}
+.evaluation-list{display:grid;gap:.55rem;padding:.55rem .2rem .55rem .55rem;overscroll-behavior:contain}
+.evaluation-item{margin:.4rem .55rem;background:var(--panel-alt)}
+.evaluation-item h3{margin:.55rem 0 .25rem;color:#93c5fd;font-size:.8rem}
+.evaluation-item .status-pill{margin:.35rem 0}
+.evaluation-followups{margin-top:.35rem}
 .kb-hit{margin:.4rem .55rem}
 .kb-hit .hit-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.82rem;max-height:14rem;overflow:auto;margin:.4rem 0;padding:.45rem;border:1px solid var(--border);border-radius:.4rem;background:var(--input)}

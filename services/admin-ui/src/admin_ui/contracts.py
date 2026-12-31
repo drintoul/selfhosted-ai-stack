@@ -3,6 +3,7 @@ import re
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 _SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$")
+_SAFE_RUN_ID = re.compile(r"^[0-9a-fA-F-]{32,36}$")
 
 
 class ContractModel(BaseModel):
@@ -13,6 +14,16 @@ class RunRequest(ContractModel):
     query: str = Field(min_length=1, max_length=512)
     thread_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=_SAFE_ID.pattern)
     correlation_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=_SAFE_ID.pattern)
+
+
+class RunSubmitOptions(ContractModel):
+    max_loops: int | None = Field(default=None, ge=0, le=4)
+    max_steps: int | None = Field(default=None, ge=4, le=64)
+    wall_clock_timeout_ms: int | None = Field(default=None, ge=10000, le=3600000)
+
+
+class RunSubmitRequest(RunRequest):
+    options: RunSubmitOptions | None = None
 
 
 class RagIngestRequest(ContractModel):
@@ -38,3 +49,7 @@ class RagQueryRequest(ContractModel):
 
 def safe_thread_id(value: str) -> bool:
     return bool(_SAFE_ID.fullmatch(value))
+
+
+def safe_run_id(value: str) -> bool:
+    return bool(_SAFE_RUN_ID.fullmatch(value))

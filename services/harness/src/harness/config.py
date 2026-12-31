@@ -88,6 +88,12 @@ class Settings(BaseSettings):
     rag_browser_wait_after_load_ms: int
     smoke_rag_limit: int
     smoke_rag_score_threshold: float
+    smoke_max_loops: int
+    runs_max_concurrent: int
+    runs_default_max_steps: int
+    runs_default_wall_clock_ms: int
+    runs_max_steps_cap: int
+    runs_wall_clock_cap_ms: int
 
     @field_validator("harness_host")
     @classmethod
@@ -397,12 +403,44 @@ class Settings(BaseSettings):
             raise ValueError("SMOKE_RAG_SCORE_THRESHOLD must be between 0 and 1")
         return value
 
+    @field_validator("smoke_max_loops")
+    @classmethod
+    def smoke_max_loops_must_be_bounded(cls, value: int) -> int:
+        if not 0 <= value <= 4:
+            raise ValueError("SMOKE_MAX_LOOPS must be between 0 and 4")
+        return value
+
+    @field_validator("runs_max_concurrent")
+    @classmethod
+    def runs_max_concurrent_must_be_bounded(cls, value: int) -> int:
+        if not 1 <= value <= 16:
+            raise ValueError("RUNS_MAX_CONCURRENT must be between 1 and 16")
+        return value
+
+    @field_validator("runs_default_max_steps", "runs_max_steps_cap")
+    @classmethod
+    def runs_step_values_must_be_bounded(cls, value: int) -> int:
+        if not 4 <= value <= 64:
+            raise ValueError("runs step values must be between 4 and 64")
+        return value
+
+    @field_validator("runs_default_wall_clock_ms", "runs_wall_clock_cap_ms")
+    @classmethod
+    def runs_wall_clock_values_must_be_bounded(cls, value: int) -> int:
+        if not 10000 <= value <= 3600000:
+            raise ValueError("runs wall-clock values must be between 10000 and 3600000 ms")
+        return value
+
     @model_validator(mode="after")
     def postgres_pool_bounds_are_consistent(self):
         if self.postgres_pool_min_size > self.postgres_pool_max_size:
             raise ValueError("POSTGRES_POOL_MIN_SIZE must not exceed POSTGRES_POOL_MAX_SIZE")
         if self.rag_chunk_overlap_chars >= self.rag_chunk_chars:
             raise ValueError("RAG_CHUNK_OVERLAP_CHARS must be smaller than RAG_CHUNK_CHARS")
+        if self.runs_default_max_steps > self.runs_max_steps_cap:
+            raise ValueError("RUNS_DEFAULT_MAX_STEPS must not exceed RUNS_MAX_STEPS_CAP")
+        if self.runs_default_wall_clock_ms > self.runs_wall_clock_cap_ms:
+            raise ValueError("RUNS_DEFAULT_WALL_CLOCK_MS must not exceed RUNS_WALL_CLOCK_CAP_MS")
         return self
 
 

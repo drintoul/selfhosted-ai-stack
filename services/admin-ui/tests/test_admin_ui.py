@@ -96,6 +96,70 @@ def test_run_proxy_generates_missing_correlation():
     assert len(upstream_correlation) == 36
 
 
+def test_async_run_creation_proxy_contract():
+    correlation = "corr-admin-async-0001"
+    accepted = httpx.Response(202, json={"status": "running", "run_id": "123e4567-e89b-42d3-a456-426614174000", "correlation_id": correlation, "thread_id": "thread-admin-0001"})
+    fake = FakeGatewayClient(responses={("POST", "/v1/runs"): accepted})
+    with client_with(fake) as client:
+        response = client.post(
+            "/api/runs",
+            json={"query": "test query", "thread_id": "thread-admin-0001", "correlation_id": correlation, "options": {"max_loops": 2}},
+        )
+    assert response.status_code == 202
+    assert response.json()["run_id"] == "123e4567-e89b-42d3-a456-426614174000"
+    method, path, payload, upstream_correlation = fake.requests[0]
+    assert (method, path) == ("POST", "/v1/runs")
+    assert payload == {"query": "test query", "thread_id": "thread-admin-0001", "correlation_id": correlation, "options": {"max_loops": 2}}
+    assert upstream_correlation == correlation
+    assert API_KEY not in response.text
+
+
+def test_async_run_options_are_validated_before_proxying():
+    fake = FakeGatewayClient()
+    with client_with(fake) as client:
+        unknown = client.post("/api/runs", json={"query": "test", "options": {"depth": 2}})
+        out_of_range = client.post("/api/runs", json={"query": "test", "options": {"max_loops": 5}})
+    assert unknown.status_code == 422
+    assert out_of_range.status_code == 422
+    assert fake.requests == []
+
+
+def test_async_run_status_proxy_contract_and_run_id_validation():
+    run_id = "123e4567-e89b-42d3-a456-426614174000"
+    status_body = {"status": "running", "run_id": run_id, "correlation_id": "corr-admin-async-0001", "thread_id": "thread-admin-0001", "step_trace": []}
+    fake = FakeGatewayClient(responses={("GET", f"/v1/runs/{run_id}"): httpx.Response(200, json=status_body)})
+    with client_with(fake) as client:
+        valid = client.get(f"/api/runs/{run_id}")
+        invalid = client.get("/api/runs/bad%20run")
+        non_hex = client.get("/api/runs/" + "z" * 36)
+    assert valid.status_code == 200
+    assert valid.json() == status_body
+    assert invalid.status_code == 422
+    assert non_hex.status_code == 422
+    assert len(fake.requests) == 1
+    method, path, payload, upstream_correlation = fake.requests[0]
+    assert (method, path, payload) == ("GET", f"/v1/runs/{run_id}", None)
+    assert len(upstream_correlation) == 36
+
+
+def test_async_run_upstream_errors_are_sanitized():
+    bad_create = httpx.Response(500, text="secret create detail")
+    fake = FakeGatewayClient(responses={("POST", "/v1/runs"): bad_create})
+    with client_with(fake) as client:
+        response = client.post("/api/runs", json={"query": "test"})
+    assert response.status_code == 502
+    assert response.json() == {"detail": "gateway operation failed"}
+    assert "secret create detail" not in response.text
+
+    bad_status = httpx.Response(500, text="secret status detail")
+    fake = FakeGatewayClient(responses={("GET", "/v1/runs/123e4567-e89b-42d3-a456-426614174000"): bad_status})
+    with client_with(fake) as client:
+        response = client.get("/api/runs/123e4567-e89b-42d3-a456-426614174000")
+    assert response.status_code == 502
+    assert response.json() == {"detail": "gateway operation failed"}
+    assert "secret status detail" not in response.text
+
+
 def test_rag_proxy_contracts():
     correlation = "corr-rag-admin-1"
     fake = FakeGatewayClient()
@@ -240,8 +304,18 @@ def test_static_assets_include_operator_guidance_and_compact_layout():
     assert "renderWorkflowGraph" in script.text
     assert "renderRagHits" in script.text
     assert "WORKFLOW_NODES" in script.text
+    assert "evaluate_node" in script.text
+    assert "Evidence evaluations" in index.text
+    assert "renderEvaluations" in script.text
+    assert "loop_count" in script.text
+    assert "/api/runs" in script.text
+    assert "RUN_POLL_INTERVAL_MS" in script.text
+    assert "setTimeout(()=>pollRunStatus" in script.text
     assert ".workflow-graph" in styles.text
     assert ".wf-node.skipped" in styles.text
+    assert ".wf-node.running" in styles.text
+    assert ".wf-repeat" in styles.text
+    assert ".wf-loop" in styles.text
     assert "overflow-x:hidden" in styles.text.replace(" ", "")
     assert "max-height:48vh" in styles.text
     assert "flex:0 0 auto" in styles.text

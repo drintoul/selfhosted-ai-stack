@@ -1,0 +1,638 @@
+{
+ "01": {
+  "correlation_id": "eval-before-01",
+  "run_id": "56a5da17-d59e-4dda-b096-3592428bc305",
+  "elapsed_ms": 25292,
+  "query": "Compare PortMiami and Port Everglades (Fort Lauderdale) for cruise operations in FY2026: which port handled more total passengers, which one lists Princess Cruises in its active season lineup, and what major terminal or ship-capacity upgrades were announced for each?",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 12,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "total passengers for Port Everglades and upgrades for both ports",
+    "followup_queries": [
+     "Port Everglades cruise passenger numbers FY2026 official report",
+     "Princess Cruises cruise schedule Port Everglades FY2026",
+     "Major terminal upgrades Port Everglades and PortMiami FY2026"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "Passenger numbers for Port Everglades and details about Princess Cruises' active season lineup and terminal upgrades",
+    "followup_queries": [
+     "Official FY2026 cruise passenger statistics for Port Everglades",
+     "Princess Cruises cruise schedule at Port Everglades and PortMiami for FY2026",
+     "Recent terminal or ship-capacity upgrades announced for Port Everglades and PortMiami in 2026"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- PortMiami handled **10,533,854** cruise passengers in FY2026 [Source 1].\n- Port Everglades handled **5,383,972** cruise passengers in FY2026 [Source 2].\n- Port Everglades lists **Princess Cruises** in its active season lineup for FY2026 [Source 5].\n- Port Everglades announced **6,386 parking spaces** (including 850 new spaces adjacent to Terminal 18) as part of its upgrades [Source 4].\n- No specific terminal or ship-capacity upgrades were explicitly mentioned for PortMiami in the provided sources.\n\nAnswer:\n- PortMiami handled more total passengers in FY2026 (10,533,854) compared to Port Everglades (5,383,972).\n- Port Everglades lists Princess Cruises in its active season lineup for FY2026.\n- Port Everglades announced the addition of 850 new parking spaces adjacent to Terminal 18, bringing the total to 6,386 parking spaces. No specific terminal or ship-capacity upgrades were explicitly mentioned for PortMiami.",
+  "errors": [
+   {
+    "node": "extract_node",
+    "message": "source 1: scrape returned page status 429",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape failed: firecrawl returned HTTP 413",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: browser failed: playwright returned HTTP 500",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [
+   {
+    "url": "https://dataportuaria.com/en/internacional/cruises/portmiami-tops-10-million-cruise-passengers-for-first-time-in-fy-2026-d8a67a",
+    "adapter": "browser",
+    "chars": 5188
+   },
+   {
+    "url": "https://www.porteverglades.net/about-us/statistics/cruise-statistics/",
+    "adapter": "scrape",
+    "chars": 2794
+   },
+   {
+    "url": "https://www.islandernews.com/news/miami/portmiami-tops-10-million-cruise-passengers-reclaims-cruise-capital-of-the-world-title/article_6d829e8c-7181-476a-bec2-dc260bfb488f.html",
+    "adapter": "scrape",
+    "chars": 4854
+   },
+   {
+    "url": "https://www.porteverglades.net/articles/post/port-everglades-cruise-season-brings-new-record-director-and-art/",
+    "adapter": "scrape",
+    "chars": 2699
+   },
+   {
+    "url": "https://www.porteverglades.net/articles/post/port-everglades-celebrates-2026-cruise-season/",
+    "adapter": "scrape",
+    "chars": 2715
+   },
+   {
+    "url": "https://www.portcanaveral.com/docs/default-source/business/documents---reports/florida-smp-2025-final-3-25.pdf?sfvrsn=7ba2148d_1",
+    "adapter": "scrape",
+    "chars": 2453
+   },
+   {
+    "url": "https://www.porteverglades.net/about-us/statistics/",
+    "adapter": "scrape",
+    "chars": 2453
+   },
+   {
+    "url": "https://www.cruisemapper.com/ports/miami-port-40",
+    "adapter": "scrape",
+    "chars": 2453
+   }
+  ],
+  "rag_hits": [
+   {
+    "id": "e1193dbe-ef3c-5581-9155-30658d325c5a",
+    "score": 0.4511493,
+    "metadata": {
+     "metadata": {
+      "topic": "checkpointing",
+      "source": "phase2-verification"
+     }
+    }
+   }
+  ],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "02": {
+  "correlation_id": "eval-before-02",
+  "run_id": "2307f17c-a046-4568-9bf7-8e340484d105",
+  "elapsed_ms": 35357,
+  "query": "Which cruise lines homeport ships in both Vancouver (Canada Place) and Seattle for Alaska itineraries, and how do the Jones Act / PVSA rules affect closed-loop versus one-way sailings between those two ports?",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 12,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "specific cruise lines homeporting in both Vancouver and Seattle, and details on how Jones Act/PVSA rules affect closed-loop vs one-way sailings between those ports",
+    "followup_queries": [
+     "Cruise lines operating from both Vancouver Canada Place and Seattle for Alaska itineraries",
+     "Impact of Jones Act and PVSA on closed-loop and one-way cruises between Vancouver and Seattle",
+     "Alaska cruise homeports: Vancouver and Seattle regulations under Jones Act and PVSA"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "specific cruise lines homeporting in both Vancouver and Seattle, and detailed explanation of Jones Act/PVSA rules on closed-loop vs one-way sailings",
+    "followup_queries": [
+     "Cruise lines with homeports in both Vancouver Canada Place and Seattle for Alaska itineraries 2026",
+     "Jones Act and PVSA regulations for closed-loop and one-way cruises between Vancouver and Seattle",
+     "Alaska cruise lines operating from Vancouver and Seattle: legal requirements under Jones Act and PVSA"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- Source 2 mentions **Holland America Line**, **Celebrity Cruises**, **Princess Cruises**, and **Royal Caribbean** as cruise lines operating from Vancouver for Alaska itineraries.\n- No explicit mention of Seattle as a homeport for these cruise lines in the provided sources.\n- Source 3 discusses the **Jones Act** and **PVSA** (Passenger Vessel Safety Act), explaining that the **Jones Act** restricts the movement of goods between U.S. ports to U.S.-flagged ships, but **PVSA** allows foreign-flagged ships to operate in the U.S. for passenger transportation, including cruises.\n- The **Jones Act** does not apply to **closed-loop cruises** (round-trip voyages that begin and end at the same port), but it does apply to **one-way cruises** between U.S. ports, which are generally not allowed unless the ship is U.S.-flagged.\n- The **PVSA** allows **closed-loop cruises** to operate between U.S. ports, but **one-way cruises** between U.S. ports are not permitted unless the ship is U.S.-flagged.\n\nAnswer:\n- The cruise lines operating from **Vancouver** for **Alaska itineraries** include **Holland America Line**, **Celebrity Cruises**, **Princess Cruises**, and **Royal Caribbean** [Source 2].\n- There is no explicit information in the provided sources about these cruise lines also operating from **Seattle** for **Alaska itineraries**.\n- The **Jones Act** restricts **one-way cruises** between U.S. ports to **U.S.-flagged ships**, while **closed-loop cruises** (round-trip voyages) can be operated by **foreign-flagged ships** under the **PVSA** [Source 3].",
+  "errors": [
+   {
+    "node": "extract_node",
+    "message": "source 2: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 2: browser returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: browser returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: browser returned page status 403",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [
+   {
+    "url": "https://www.paxnews.com/news/cruise/vancouvers-canada-place-marks-40-years-alaska-cruise-homeport-record-14m-passenger-visits",
+    "adapter": "scrape",
+    "chars": 10106
+   },
+   {
+    "url": "https://www.paramountcruises.com/destinations/alaska/vancouver",
+    "adapter": "scrape",
+    "chars": 2592
+   },
+   {
+    "url": "https://www.cruiselawnews.com/2011/09/articles/legal/why-cant-you-cruise-from-one-us-port-to-another-us-port/",
+    "adapter": "scrape",
+    "chars": 3177
+   },
+   {
+    "url": "https://www.allaboard.ca/cruises/vancouver",
+    "adapter": "scrape",
+    "chars": 2426
+   },
+   {
+    "url": "https://foreverkaren.com/cruising/closed-loop-cruise/",
+    "adapter": "scrape",
+    "chars": 2453
+   },
+   {
+    "url": "https://thepointsguy.com/cruise/what-is-the-jones-act-for-cruise-ships",
+    "adapter": "scrape",
+    "chars": 3000
+   }
+  ],
+  "rag_hits": [],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "03": {
+  "correlation_id": "eval-before-03",
+  "run_id": "9fd363ca-2e49-4d25-8c8a-e97b2b934558",
+  "elapsed_ms": 35427,
+  "query": "Compare Qdrant, pgvector, and Milvus for a single-node self-hosted RAG stack running on 24 GB VRAM alongside Ollama: compare memory overhead, metadata filtering performance, and backup/restore ergonomics, and recommend which to pick when deterministic SHA-256 deduplication is required.",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 11,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "memory overhead, metadata filtering performance, and backup/restore ergonomics for Qdrant, pgvector, and Milvus",
+    "followup_queries": [
+     "Qdrant metadata filtering performance single-node 24 GB VRAM",
+     "pgvector backup/restore ergonomics single-node 24 GB VRAM",
+     "Milvus memory overhead and metadata filtering performance single-node 24 GB VRAM"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "memory overhead, metadata filtering performance, and backup/restore ergonomics for Qdrant, pgvector, and Milvus",
+    "followup_queries": [
+     "Qdrant metadata filtering performance single-node 24 GB VRAM with Ollama",
+     "pgvector backup/restore ergonomics single-node 24 GB VRAM with Ollama",
+     "Milvus backup/restore ergonomics single-node 24 GB VRAM with Ollama"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- Qdrant's memory overhead for a single-node setup with 24 GB VRAM is estimated to be around 7.33 GB with a 20% headroom [Source 1].\n- No explicit information on pgvector's memory overhead for a single-node setup with 24 GB VRAM is provided in the sources [Source 2].\n- No explicit information on Milvus's memory overhead for a single-node setup with 24 GB VRAM is provided in the sources [Source 3].\n- No explicit information on metadata filtering performance for Qdrant, pgvector, or Milvus is provided in the sources.\n- No explicit information on backup/restore ergonomics for Qdrant, pgvector, or Milvus is provided in the sources.\n- No explicit information on deterministic SHA-256 deduplication support for Qdrant, pgvector, or Milvus is provided in the sources.\n\nAnswer:\nThe comparison cannot be determined due to insufficient information on memory overhead, metadata filtering performance, and backup/restore ergonomics for Qdrant, pgvector, and Milvus. Additionally, there is no information on deterministic SHA-256 deduplication support for these systems.",
+  "errors": [
+   {
+    "node": "extract_node",
+    "message": "source 2: scrape reported that JavaScript rendering is required",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 1: scrape reported that JavaScript rendering is required",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 2: scrape reported that JavaScript rendering is required",
+    "recoverable": true
+   },
+   {
+    "node": "search_node",
+    "message": "search returned no results; continuing with 2 local knowledge base hits",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [
+   {
+    "url": "https://qdrant.tech/documentation/capacity-planning/",
+    "adapter": "scrape",
+    "chars": 4881
+   },
+   {
+    "url": "https://www.reddit.com/r/LocalLLaMA/comments/1ti2ga0/48gb_vram_users_what_are_your_daily_drivers_do/",
+    "adapter": "browser",
+    "chars": 5527
+   },
+   {
+    "url": "https://milvus.io/blog/openclaw-formerly-clawdbot-moltbot-explained-a-complete-guide-to-the-autonomous-ai-agent.md",
+    "adapter": "scrape",
+    "chars": 5626
+   },
+   {
+    "url": "https://www.reddit.com/r/selfhosted/comments/1w07yna/new_project_megathread_week_of_27_aug_2026/",
+    "adapter": "browser",
+    "chars": 143
+   },
+   {
+    "url": "https://www.scribd.com/document/903682546/ChatGPT-AI-vs-Human-Cost-LLM-Orchestrator",
+    "adapter": "browser",
+    "chars": 3000
+   },
+   {
+    "url": "https://pepro.fr/en/blog/35",
+    "adapter": "scrape",
+    "chars": 2453
+   }
+  ],
+  "rag_hits": [
+   {
+    "id": "11fe57c5-cdf3-5c65-8637-3238123ef707",
+    "score": 0.6446061,
+    "metadata": {
+     "metadata": {
+      "topic": "vectors",
+      "source": "phase2-verification"
+     }
+    }
+   },
+   {
+    "id": "e1193dbe-ef3c-5581-9155-30658d325c5a",
+    "score": 0.48145378,
+    "metadata": {
+     "metadata": {
+      "topic": "checkpointing",
+      "source": "phase2-verification"
+     }
+    }
+   }
+  ],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "04": {
+  "correlation_id": "eval-before-04",
+  "run_id": "a3204454-7db1-4ab4-ae15-3e3195ae1db4",
+  "elapsed_ms": 25248,
+  "query": "Using our indexed harness_documents knowledge base, explain how PostgreSQL and Qdrant split responsibilities in this stack\u2014and flag explicitly if any part of the answer is missing from the local documents.",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 9,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "specific integration details and division of responsibilities",
+    "followup_queries": [
+     "How does PostgreSQL and Qdrant collaborate in the harness stack?",
+     "What are the specific roles of PostgreSQL and Qdrant in the harness system?",
+     "PostgreSQL and Qdrant stack architecture details"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "specific collaboration mechanisms and integration details",
+    "followup_queries": [
+     "How does PostgreSQL and Qdrant interact in the harness system architecture?",
+     "What are the integration points between PostgreSQL and Qdrant in the harness stack?",
+     "What are the specific collaboration mechanisms between PostgreSQL and Qdrant in the harness system?"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- PostgreSQL stores durable LangGraph checkpoints for the harness [KB 1].\n- Qdrant stores embeddings and supports semantic vector search [KB 2].\n\nAnswer: According to the local knowledge base, PostgreSQL is responsible for storing durable LangGraph checkpoints for the harness, while Qdrant is responsible for storing embeddings and supporting semantic vector search. The answer is fully covered by the local documents.",
+  "errors": [
+   {
+    "node": "search_node",
+    "message": "search returned no results; continuing with 2 local knowledge base hits",
+    "recoverable": true
+   },
+   {
+    "node": "search_node",
+    "message": "search returned no results; continuing with 2 local knowledge base hits",
+    "recoverable": true
+   },
+   {
+    "node": "search_node",
+    "message": "search returned no results; continuing with 2 local knowledge base hits",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [],
+  "rag_hits": [
+   {
+    "id": "e1193dbe-ef3c-5581-9155-30658d325c5a",
+    "score": 0.70186514,
+    "metadata": {
+     "metadata": {
+      "topic": "checkpointing",
+      "source": "phase2-verification"
+     }
+    }
+   },
+   {
+    "id": "11fe57c5-cdf3-5c65-8637-3238123ef707",
+    "score": 0.6606296,
+    "metadata": {
+     "metadata": {
+      "topic": "vectors",
+      "source": "phase2-verification"
+     }
+    }
+   }
+  ],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "evaluate_node",
+   "search_node",
+   "evaluate_node",
+   "search_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "05": {
+  "correlation_id": "eval-before-05",
+  "run_id": "1f3e34fb-3273-44fb-ac39-d7f5b3123992",
+  "elapsed_ms": 10134,
+  "query": "Summarize the current British Columbia FOIPPA compliance requirements for storing personal information in cloud-hosted versus self-hosted AI tools, and identify the three highest-risk controls an architect should implement first.",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 9,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "specific compliance requirements and risk controls for FOIPPA in BC",
+    "followup_queries": [
+     "British Columbia FOIPPA guidelines for data storage in cloud and on-premises AI systems",
+     "top FOIPPA compliance risks for AI tool deployment in British Columbia",
+     "authoritative sources on FOIPPA requirements for cloud-hosted and self-hosted AI in BC"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "FOIPPA compliance requirements and risk controls for AI tools in BC",
+    "followup_queries": [
+     "British Columbia FOIPPA regulations for data storage in cloud and on-premises AI systems - official government sources",
+     "top FOIPPA compliance risks for AI tool deployment in British Columbia - legal and regulatory analysis",
+     "FOIPPA compliance best practices for cloud-hosted and self-hosted AI tools in British Columbia"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "The local knowledge base chunks provided do not contain any information related to British Columbia FOIPPA compliance requirements or AI tool storage controls. Therefore, the query cannot be addressed using the provided local knowledge base evidence.",
+  "errors": [
+   {
+    "node": "search_node",
+    "message": "search returned no results; continuing with 2 local knowledge base hits",
+    "recoverable": true
+   },
+   {
+    "node": "search_node",
+    "message": "search returned no results; continuing with 2 local knowledge base hits",
+    "recoverable": true
+   },
+   {
+    "node": "search_node",
+    "message": "search returned no results; continuing with 2 local knowledge base hits",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [],
+  "rag_hits": [
+   {
+    "id": "e1193dbe-ef3c-5581-9155-30658d325c5a",
+    "score": 0.5331882,
+    "metadata": {
+     "metadata": {
+      "topic": "checkpointing",
+      "source": "phase2-verification"
+     }
+    }
+   },
+   {
+    "id": "11fe57c5-cdf3-5c65-8637-3238123ef707",
+    "score": 0.46737355,
+    "metadata": {
+     "metadata": {
+      "topic": "vectors",
+      "source": "phase2-verification"
+     }
+    }
+   }
+  ],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "evaluate_node",
+   "search_node",
+   "evaluate_node",
+   "search_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "06": {
+  "correlation_id": "eval-before-06",
+  "run_id": "64c62994-1cab-4db3-b447-b5bd04978838",
+  "elapsed_ms": 10155,
+  "query": "Is it true that Port Everglades handled more total cruise passengers than PortMiami in FY2026 because it is the world's busiest cruise port? Cite specific FY2026 numbers for both ports.",
+  "status": "error",
+  "loop_count": 2,
+  "steps_used": 8,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "FY2026 passenger numbers for Port Everglades and PortMiami",
+    "followup_queries": [
+     "Cruise passenger statistics Port Everglades and PortMiami FY2026 official report",
+     "Comparison of Port Everglades and PortMiami cruise traffic FY2026",
+     "World's busiest cruise port FY2026 passenger count data"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "FY2026 passenger numbers for Port Everglades and PortMiami",
+    "followup_queries": [
+     "Official FY2026 cruise passenger numbers for Port Everglades and PortMiami from Florida Ports Council",
+     "Cruise passenger volume comparison between Port Everglades and PortMiami in fiscal year 2026",
+     "Cruise industry report FY2026: Port Everglades vs. PortMiami passenger statistics"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": false,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": null,
+  "errors": [
+   {
+    "node": "search_node",
+    "message": "search returned no results",
+    "recoverable": false
+   },
+   {
+    "node": "search_node",
+    "message": "search returned no results",
+    "recoverable": false
+   },
+   {
+    "node": "search_node",
+    "message": "search returned no results",
+    "recoverable": false
+   }
+  ],
+  "source_documents": [],
+  "rag_hits": [],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "evaluate_node",
+   "search_node",
+   "evaluate_node",
+   "search_node",
+   "evaluate_node",
+   "error_node"
+  ]
+ }
+}

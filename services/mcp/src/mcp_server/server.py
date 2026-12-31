@@ -11,16 +11,20 @@ from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS
 from pydantic import Field, ValidationError
 
-from mcp_server.contracts import RagIngestResult, RagSearchResult, SmokeRunResult
+from mcp_server.contracts import RagIngestResult, RagSearchResult, SmokeRunOptions, SmokeRunResult, SmokeRunStatusResult, SmokeRunSubmitResult
 from mcp_server.harness_client import HarnessClient, HarnessClientError, HarnessClientTimeout
 from mcp_server.logging import correlation_id_context
 
 logger = logging.getLogger(__name__)
 RUN_AGENT_SMOKE_TOOL = "run_agent_smoke"
+RUN_AGENT_SUBMIT_TOOL = "run_agent_submit"
+RUN_AGENT_STATUS_TOOL = "run_agent_status"
 RAG_INGEST_TOOL = "rag_ingest"
 RAG_SEARCH_TOOL = "rag_search"
 _ALLOWED_TOOL_ARGUMENTS = {
     RUN_AGENT_SMOKE_TOOL: {"query", "thread_id", "correlation_id"},
+    RUN_AGENT_SUBMIT_TOOL: {"query", "thread_id", "correlation_id", "options"},
+    RUN_AGENT_STATUS_TOOL: {"run_id"},
     RAG_INGEST_TOOL: {"text", "source_url", "thread_id", "correlation_id", "metadata"},
     RAG_SEARCH_TOOL: {"query", "limit", "score_threshold", "correlation_id"},
 }
@@ -86,7 +90,7 @@ async def strict_arguments_correlation_and_tool_logging(ctx, call_next):
                         data={"fields": extra_fields},
                     )
                 supplied_correlation_id = arguments.get("correlation_id")
-                if supplied_correlation_id is None:
+                if supplied_correlation_id is None and "correlation_id" in allowed_arguments:
                     rewritten_arguments = dict(arguments)
                     rewritten_arguments["correlation_id"] = generated_correlation_id
                     rewritten_params = dict(ctx.params)
@@ -179,6 +183,77 @@ def build_mcp_server(harness_client: HarnessClient) -> MCPServer:
             raise ToolError("harness returned malformed execution result") from exc
         if result.correlation_id != effective_correlation_id:
             raise ToolError("harness returned mismatched correlation ID")
+        return result
+
+    @server.tool(name=RUN_AGENT_SUBMIT_TOOL)
+    async def run_agent_submit(
+        query: Annotated[
+            str,
+            Field(min_length=1, max_length=512, description="Search query or question for the asynchronous agent run."),
+        ],
+        thread_id: SafeOptionalId = None,
+        correlation_id: SafeOptionalId = None,
+        options: Annotated[
+            SmokeRunOptions | None,
+            Field(default=None, description="Optional execution bounds: max_loops, max_steps, wall_clock_timeout_ms."),
+        ] = None,
+    ) -> SmokeRunSubmitResult:
+        """Submit an asynchronous agent run and return its run identifier."""
+        effective_correlation_id = correlation_id or str(uuid.uuid4())
+        upstream_payload: dict[str, Any] = {"query": query, "correlation_id": effective_correlation_id}
+        if thread_id is not None:
+            upstream_payload["thread_id"] = thread_id
+        if options is not None:
+            upstream_payload["options"] = options.model_dump(mode="json", exclude_none=True)
+
+        try:
+            upstream = await harness_client.post_json("/v1/agent/runs", upstream_payload, correlation_id=effective_correlation_id)
+        except HarnessClientTimeout as exc:
+            raise ToolError("harness run operation timed out") from exc
+        except HarnessClientError as exc:
+            raise ToolError("harness run operation unavailable") from exc
+
+        if upstream.status_code != 202:
+            raise ToolError("harness run operation failed")
+        try:
+            data: Any = upstream.json()
+            result = SmokeRunSubmitResult.model_validate(data)
+        except (ValueError, ValidationError) as exc:
+            raise ToolError("harness returned malformed run operation result") from exc
+        if result.correlation_id != effective_correlation_id:
+            raise ToolError("harness returned mismatched correlation ID")
+        return result
+
+    @server.tool(name=RUN_AGENT_STATUS_TOOL)
+    async def run_agent_status(
+        run_id: Annotated[
+            str,
+            Field(
+                min_length=32,
+                max_length=36,
+                pattern=r"^[0-9a-fA-F-]{32,36}$",
+                description="Hexadecimal run identifier with dashes returned by run_agent_submit.",
+            ),
+        ],
+    ) -> SmokeRunStatusResult:
+        """Fetch the status and result of an asynchronous agent run."""
+        effective_correlation_id = str(uuid.uuid4())
+        try:
+            upstream = await harness_client.get_json(f"/v1/agent/runs/{run_id}", correlation_id=effective_correlation_id)
+        except HarnessClientTimeout as exc:
+            raise ToolError("harness run operation timed out") from exc
+        except HarnessClientError as exc:
+            raise ToolError("harness run operation unavailable") from exc
+
+        if upstream.status_code != 200:
+            raise ToolError("harness run operation failed")
+        try:
+            data: Any = upstream.json()
+            result = SmokeRunStatusResult.model_validate(data)
+        except (ValueError, ValidationError) as exc:
+            raise ToolError("harness returned malformed run operation result") from exc
+        if result.run_id != run_id:
+            raise ToolError("harness returned mismatched run ID")
         return result
 
     @server.tool(name=RAG_INGEST_TOOL)

@@ -321,7 +321,9 @@ Gateway endpoints:
 
 - `GET /healthz` — unauthenticated process health
 - `GET /readyz` — unauthenticated readiness that checks harness health
-- `POST /v1/run` — bearer-authenticated deterministic comparative smoke execution
+- `POST /v1/run` — bearer-authenticated deterministic comparative smoke execution (synchronous, bounded policy budget)
+- `POST /v1/runs` — bearer-authenticated asynchronous run submission; returns immediately with a `run_id`
+- `GET /v1/runs/{run_id}` — bearer-authenticated run status poll with live step trace and final embedded result
 - `POST /v1/rag/ingest` — bearer-authenticated deterministic text/URL ingestion
 - `POST /v1/rag/query` — bearer-authenticated vector retrieval
 - `POST /v1/rag/delete` — bearer-authenticated selector-scoped vector deletion
@@ -366,7 +368,7 @@ MCP endpoints:
 - `GET /readyz` — unauthenticated readiness that checks harness health
 - `/mcp` — bearer-authenticated MCP Streamable HTTP endpoint using JSON responses with stateful session management
 
-The server exposes three tools: `run_agent_smoke`, `rag_ingest`, and `rag_search`. They invoke dedicated harness endpoints directly. Each validates a strict closed input schema, rejects unknown arguments, generates an omitted `correlation_id`, propagates it in both header and payload, and returns structured output. If `thread_id` is omitted, the harness generates one. `rag_ingest` accepts exactly one of `text` or `source_url`; `rag_search` accepts a query, optional limit, optional score threshold, and optional correlation ID. Destructive RAG deletion is intentionally not exposed as an MCP tool.
+The server exposes five tools: `run_agent_smoke`, `run_agent_submit`, `run_agent_status`, `rag_ingest`, and `rag_search`. They invoke dedicated harness endpoints directly. Each validates a strict closed input schema, rejects unknown arguments, generates an omitted `correlation_id`, propagates it in both header and payload, and returns structured output. If `thread_id` is omitted, the harness generates one. `rag_ingest` accepts exactly one of `text` or `source_url`; `rag_search` accepts a query, optional limit, optional score threshold, and optional correlation ID. Destructive RAG deletion is intentionally not exposed as an MCP tool.
 
 `MCP_API_KEY` is independent of `GATEWAY_API_KEY`; do not reuse credentials across protocol adapters. The MCP server performs its own constant-time bearer verification, exact Host/Origin validation, request-size bound, and fixed-window in-memory per-token rate limiting because it does not pass through the gateway. Logs are structured JSON containing correlation and latency metadata and must not include bearer tokens, authorization headers, query text, or full request bodies. See `services/mcp/README.md` for detailed configuration and threat-boundary notes.
 
@@ -450,17 +452,22 @@ The test runner builds a separate test image and executes pytest with container 
 
 The harness also contains an operator-triggered smoke graph that verifies the live adapter chain end to end. It is deliberately separate from the minimal `/v1/agent/invoke` path. Smoke execution is checkpointed in PostgreSQL; nested state is stored as JSON-compatible primitives so strict checkpoint deserialization does not reconstruct arbitrary project classes.
 
-The graph is a bounded comparative research loop, not a general autonomous agent:
+The graph is a bounded iterative research loop with evidence-driven self-correction. It is not a general autonomous agent: it cannot execute multi-step dependent task plans, take actions, or iterate beyond its loop budget — but it does re-search with reformulated queries when evidence is poor or absent:
 
 1. `plan_node` asks the configured router model to rewrite the user question as at most three concise web-search queries. Comparative questions are intended to become entity/option-focused subqueries. Planner output is parsed as JSON when possible, accepts only bounded strings, deduplicates case-insensitively, and falls back deterministically to the original query when the adapter fails or output is malformed.
 2. `retrieve_node` queries the indexed `harness_documents` knowledge base with the original user question using the configured `SMOKE_RAG_LIMIT` and `SMOKE_RAG_SCORE_THRESHOLD`. Retrieved chunks are carried in state with point IDs, similarity scores, and provenance metadata. Retrieval failure is always recoverable: the web path continues and the error is recorded.
-3. `search_node` executes the bounded queries in parallel through SearXNG. Each query requests at most eight results, all result URLs are syntax/IP-literal egress validated, duplicates are removed, and at most three sources are selected. Selection first covers distinct subqueries and then fills remaining slots with relevance-ranked results while preferring distinct hostnames where possible. Relevance uses lexical evidence in the title, snippet, URL, and host, with a bounded direct operator-domain preference for entity lookups and a penalty for low-quality social/login-walled sources. When search yields no usable sources but knowledge base hits exist, the failure degrades gracefully: the graph skips extraction and synthesizes from local evidence instead of terminating.
-4. `extract_node` extracts selected sources in parallel. Each source is DNS-resolution egress validated immediately before use. Firecrawl scrape is tried first with main-content extraction enabled; Playwright rendering is the explicit fallback for JavaScript-required, empty, error-status, or scrape-failed pages. Raw source text is retained up to 60,000 characters, then deterministic non-overlapping windows are selected against visible markdown text rather than link targets. Low-text-density navigation/boilerplate windows are excluded. Extraction failures for one source are recoverable while at least one other source succeeds. If every extraction fails but knowledge base hits exist, the graph still synthesizes from local evidence.
-5. `synthesize_node` passes the explicitly delimited evidence to the configured synthesizer role as untrusted data: knowledge base chunks first (prefixed with point ID, similarity score, and provenance), then web source excerpts. It instructs the model not to invent facts, to scan for quantities and countable-list evidence before answering, to structure comparisons as evidence followed by an answer, not to infer a winner from missing evidence, and to cite factual claims as `[Source N]` for web evidence or `[KB N]` for local knowledge base chunks. For questions about local or indexed documents or this stack's own architecture, knowledge base evidence is authoritative; the model must flag explicitly which parts of the answer are not covered by local documents and must never fabricate knowledge base contents or provenance. Runs terminate with an error only when neither web nor local retrieval produced any usable evidence.
+3. `search_node` executes the bounded queries in parallel through SearXNG. Each query requests at most eight results, all result URLs are syntax/IP-literal egress validated, duplicates are removed, and at most three sources are selected. Selection first covers distinct subqueries and then fills remaining slots with relevance-ranked results while preferring distinct hostnames where possible. Relevance uses lexical evidence in the title, snippet, URL, and host, with a bounded direct operator-domain preference for entity lookups and a penalty for low-quality social/login-walled sources. Search execution accumulates every query it runs in state so loop iterations never re-issue a tried query, and source selection excludes URLs already extracted or already failed in earlier iterations. When search yields no usable sources, the run continues to evidence evaluation rather than terminating.
+4. `extract_node` extracts selected sources in parallel. Each source is DNS-resolution egress validated immediately before use. Firecrawl scrape is tried first with main-content extraction enabled; Playwright rendering is the explicit fallback for JavaScript-required, empty, error-status, or scrape-failed pages. Raw source text is retained up to 60,000 characters, then deterministic non-overlapping windows are selected against visible markdown text rather than link targets. Low-text-density navigation/boilerplate windows are excluded. Extraction failures for one source are recoverable while at least one other source succeeds. Evidence accumulates across loop iterations: extracted content and source documents append with stable `Source N` numbering up to the merged evidence cap, and failed URLs are tracked so they are never re-selected.
+5. `evaluate_node` is the quality-driven control loop. The router model judges whether the accumulated evidence explicitly covers the entities, dimensions, and quantities the question requires. When evidence is sufficient, the run proceeds to synthesis. When it is thin, irrelevant, or missing — including the zero-search-results case — the evaluator emits up to three reformulated follow-up queries (phrased differently from every tried query) and the graph loops back to `search_node`. Looping is strictly bounded: it requires novel queries, enough remaining step/wall-clock budget for a full iteration, and at most `SMOKE_MAX_LOOPS` iterations (default 2, per-run overridable). Evaluation parse/adapter failures degrade gracefully to synthesis with the evidence at hand, and budget exhaustion always terminates at synthesis or error rather than cycling. Every judgment is recorded in the run's `evaluations` output with its missing-coverage phrase, follow-up queries, and exit outcome.
+6. `synthesize_node` passes the explicitly delimited evidence to the configured synthesizer role as untrusted data: knowledge base chunks first (prefixed with point ID, similarity score, and provenance), then web source excerpts. It instructs the model not to invent facts, to scan for quantities and countable-list evidence before answering, to structure comparisons as evidence followed by an answer, not to infer a winner from missing evidence, and to cite factual claims as `[Source N]` for web evidence or `[KB N]` for local knowledge base chunks. For questions about local or indexed documents or this stack's own architecture, knowledge base evidence is authoritative; the model must flag explicitly which parts of the answer are not covered by local documents and must never fabricate knowledge base contents or provenance. Runs terminate with an error only when neither web nor local retrieval produced any usable evidence.
 
 The inference adapter pins Ollama models in memory with the configured `INFERENCE_KEEP_ALIVE` duration (default `24h` in the example environment) so repeated runs do not cold-load models after the Ollama default five-minute expiry. At harness startup a bounded background warmup preloads the distinct router/synthesizer chat models and the embeddings model; warmup failures are logged and retried without blocking startup. Chat and embedding `load_duration` values reported by Ollama are surfaced in node `step_trace` details (`model_load=`/`embed_load=`) so one-time cold loads are distinguishable from generation latency. The configured models must fit in VRAM simultaneously when pinned; a larger model set can cause unload/reload ping-ponging that is worse than cold starts.
 
-Bounds are deliberate: at most three research queries, three selected sources, fifteen merged search-result records, eight knowledge base hits, 60,000 raw characters per source before relevant-window selection, at most 12,000 retained characters per source, 18,000 merged source characters, and 6,000 merged knowledge base prompt characters. Extraction parallelism does not create additional graph steps; the existing node/execution budget still applies.
+Bounds are deliberate: at most three research queries per iteration, three selected sources per iteration, fifteen merged search-result records per iteration, eight knowledge base hits, fifteen accumulated source documents across iterations, 60,000 raw characters per source before relevant-window selection, at most 12,000 retained characters per source, 18,000 merged source characters, and 6,000 merged knowledge base prompt characters. Extraction parallelism does not create additional graph steps; the existing node/execution budget still applies.
+
+### Asynchronous runs
+
+`POST /v1/agent/runs` (harness) / `POST /v1/runs` (gateway) submits a run for background execution and returns immediately with a `run_id`. `GET /v1/agent/runs/{run_id}` / `GET /v1/runs/{run_id}` polls status. While in flight, the response carries a live `step_trace` snapshot updated after every graph superstep; when terminal, it embeds the full smoke result. Runs are durably recorded in the PostgreSQL `agent_runs` table and execute with their own larger default budgets (`RUNS_DEFAULT_MAX_STEPS`/`RUNS_DEFAULT_WALL_CLOCK_MS`, bounded by `RUNS_MAX_STEPS_CAP`/`RUNS_WALL_CLOCK_CAP_MS`); submissions may override `max_loops` (0-4), `max_steps`, and `wall_clock_timeout_ms` within server caps. Concurrency is bounded by `RUNS_MAX_CONCURRENT`. Because execution is checkpointed per superstep, a harness restart does not lose in-flight work: at startup, runs still marked `running` are resumed from their latest checkpoint, or marked `interrupted` when no checkpoint exists. The synchronous `/v1/agent/smoke` and `/v1/run` endpoints remain for bounded single-request execution with the smaller policy budget.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "16px"}}}%%
@@ -470,6 +477,7 @@ flowchart TB
     retrieve_node["retrieve_node<br/>local KB vector search<br/>recoverable on failure"]
     search_node["search_node<br/>parallel SearXNG subqueries<br/>validate URLs; select max 3 diverse sources"]
     extract_node["extract_node<br/>parallel per-source extraction<br/>Firecrawl first, Playwright fallback"]
+    evaluate_node["evaluate_node<br/>evidence sufficiency judge<br/>loops back with reformulated queries"]
     synthesize_node["synthesize_node<br/>grounded hybrid answer<br/>[Source N]/[KB N] citations"]
     success_node["success_node"]
     error_node["error_node"]
@@ -479,11 +487,11 @@ flowchart TB
     plan_node --> retrieve_node
     retrieve_node --> search_node
     search_node -->|safe source selected| extract_node
-    search_node -->|no sources; KB hits exist| synthesize_node
-    search_node -->|no evidence at all| error_node
-    extract_node -->|at least one source extracted| synthesize_node
-    extract_node -->|extraction failed; KB hits exist| synthesize_node
-    extract_node -->|no evidence at all| error_node
+    search_node -->|no usable sources| evaluate_node
+    extract_node --> evaluate_node
+    evaluate_node -->|evidence insufficient; novel follow-ups| search_node
+    evaluate_node -->|evidence sufficient or loop budget spent| synthesize_node
+    evaluate_node -->|no evidence at all| error_node
     synthesize_node -->|synthesis completed| success_node
     synthesize_node -->|inference failed| error_node
     success_node --> finish
@@ -492,7 +500,7 @@ flowchart TB
     classDef work fill:#fef3c7,stroke:#b45309,color:#111827;
     classDef success fill:#bbf7d0,stroke:#047857,color:#111827;
     classDef failure fill:#fecaca,stroke:#b91c1c,color:#111827;
-    class plan_node,retrieve_node,search_node,extract_node,synthesize_node work;
+    class plan_node,retrieve_node,search_node,extract_node,evaluate_node,synthesize_node work;
     class start,success_node,finish success;
     class error_node failure;
 ```

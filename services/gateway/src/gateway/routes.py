@@ -21,6 +21,9 @@ from gateway.contracts import (
     RagStatusResponse,
     RunRequest,
     RunResponse,
+    RunStatusResponse,
+    RunSubmitRequest,
+    RunSubmitResponse,
 )
 from gateway.harness_client import HarnessClientError, HarnessClientTimeout
 
@@ -29,6 +32,7 @@ router = APIRouter()
 
 
 _SAFE_PATH_THREAD_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$")
+_SAFE_PATH_RUN_ID = re.compile(r"^[0-9a-fA-F-]{32,36}$")
 
 
 def authorize_and_rate_limit(request: Request) -> None:
@@ -48,20 +52,20 @@ def payload_with_correlation(payload, request: Request) -> tuple[dict, str]:
     return upstream_payload, correlation_id
 
 
-async def validated_upstream_response(upstream, correlation_id: str, response_model):
-    if upstream.status_code != 200:
+async def validated_upstream_response(upstream, correlation_id: str, response_model, *, expected_status: int = 200, verify_correlation: bool = True):
+    if upstream.status_code != expected_status:
         raise HTTPException(status_code=502, detail="harness operation failed")
     try:
         data = upstream.json()
         result = response_model.model_validate(data)
     except (ValueError, ValidationError) as exc:
         raise HTTPException(status_code=502, detail="harness returned malformed operation result") from exc
-    if getattr(result, "correlation_id", correlation_id) != correlation_id:
+    if verify_correlation and getattr(result, "correlation_id", correlation_id) != correlation_id:
         raise HTTPException(status_code=502, detail="harness returned mismatched correlation ID")
     return result
 
 
-async def post_upstream_json(request: Request, path: str, payload: dict, correlation_id: str, response_model):
+async def post_upstream_json(request: Request, path: str, payload: dict, correlation_id: str, response_model, *, expected_status: int = 200):
     client = request.app.state.harness_client
     try:
         upstream = await client.post_json(path, payload, correlation_id=correlation_id)
@@ -69,10 +73,10 @@ async def post_upstream_json(request: Request, path: str, payload: dict, correla
         raise HTTPException(status_code=504, detail="harness operation timed out") from exc
     except HarnessClientError as exc:
         raise HTTPException(status_code=502, detail="harness operation unavailable") from exc
-    return await validated_upstream_response(upstream, correlation_id, response_model)
+    return await validated_upstream_response(upstream, correlation_id, response_model, expected_status=expected_status)
 
 
-async def get_upstream_json(request: Request, path: str, correlation_id: str, response_model):
+async def get_upstream_json(request: Request, path: str, correlation_id: str, response_model, *, verify_correlation: bool = True):
     client = request.app.state.harness_client
     try:
         upstream = await client.get_json(path, correlation_id=correlation_id)
@@ -80,7 +84,7 @@ async def get_upstream_json(request: Request, path: str, correlation_id: str, re
         raise HTTPException(status_code=504, detail="harness operation timed out") from exc
     except HarnessClientError as exc:
         raise HTTPException(status_code=502, detail="harness operation unavailable") from exc
-    return await validated_upstream_response(upstream, correlation_id, response_model)
+    return await validated_upstream_response(upstream, correlation_id, response_model, verify_correlation=verify_correlation)
 
 
 @router.get("/healthz")
@@ -142,6 +146,29 @@ async def run(payload: RunRequest, request: Request) -> RunResponse:
         raise HTTPException(status_code=502, detail="harness returned mismatched correlation ID")
     return result
 
+
+
+@router.post("/v1/runs", response_model=RunSubmitResponse, status_code=202)
+async def submit_run(payload: RunSubmitRequest, request: Request) -> RunSubmitResponse:
+    authorize_and_rate_limit(request)
+    correlation_id = payload.correlation_id or str(uuid.uuid4())
+    request.state.correlation_id = correlation_id
+    upstream_payload: dict = {"query": payload.query, "correlation_id": correlation_id}
+    if payload.thread_id is not None:
+        upstream_payload["thread_id"] = payload.thread_id
+    if payload.options is not None:
+        upstream_payload["options"] = payload.options.model_dump(mode="json", exclude_none=True)
+    return await post_upstream_json(request, "/v1/agent/runs", upstream_payload, correlation_id, RunSubmitResponse, expected_status=202)
+
+
+@router.get("/v1/runs/{run_id}", response_model=RunStatusResponse)
+async def run_status(run_id: str, request: Request) -> RunStatusResponse:
+    authorize_and_rate_limit(request)
+    if not _SAFE_PATH_RUN_ID.fullmatch(run_id):
+        raise HTTPException(status_code=422, detail="run ID format is invalid")
+    correlation_id = str(uuid.uuid4())
+    request.state.correlation_id = correlation_id
+    return await get_upstream_json(request, f"/v1/agent/runs/{run_id}", correlation_id, RunStatusResponse, verify_correlation=False)
 
 
 @router.post("/v1/rag/ingest", response_model=RagIngestResponse)

@@ -61,10 +61,36 @@ def smoke_payload(*, query: str, correlation_id: str, thread_id: str = VALID_THR
             {"node": "search_node", "status": "completed", "detail": "selected result"},
             {"node": "success_node", "status": "completed", "detail": "terminal success"},
         ],
+        "loop_count": 1,
+        "evaluations": [
+            {"loop": 0, "sufficient": True, "missing": "", "followup_queries": [], "outcome": "exit_sufficient"}
+        ],
         "steps_used": 4,
         "search_result_count": 1,
         "extracted_content_chars": 100,
         "extracted_content_preview": "extracted preview",
+    }
+
+
+VALID_RUN_ID = "123e4567-e89b-42d3-a456-426614174000"
+
+
+def run_submit_payload(*, correlation_id: str, thread_id: str = VALID_THREAD_ID) -> dict:
+    return {"status": "running", "run_id": VALID_RUN_ID, "correlation_id": correlation_id, "thread_id": thread_id}
+
+
+def run_status_payload(*, run_id: str, correlation_id: str, query: str = "example domain") -> dict:
+    return {
+        "status": "ok",
+        "run_id": run_id,
+        "correlation_id": correlation_id,
+        "thread_id": VALID_THREAD_ID,
+        "created_at": "2026-12-28T00:00:00.000Z",
+        "started_at": "2026-12-28T00:00:01.000Z",
+        "finished_at": "2026-12-28T00:00:05.000Z",
+        "step_trace": [{"node": "success_node", "status": "completed", "detail": "terminal success"}],
+        "result": smoke_payload(query=query, correlation_id=correlation_id),
+        "error": None,
     }
 
 
@@ -126,6 +152,8 @@ class HarnessStub:
         mismatch_correlation: bool = False,
         rag_exception: Exception | None = None,
         rag_response: ResponseStub | None = None,
+        get_exception: Exception | None = None,
+        get_response: ResponseStub | None = None,
     ) -> None:
         self.response = response
         self.smoke_exception = smoke_exception
@@ -134,8 +162,11 @@ class HarnessStub:
         self.mismatch_correlation = mismatch_correlation
         self.rag_exception = rag_exception
         self.rag_response = rag_response
+        self.get_exception = get_exception
+        self.get_response = get_response
         self.smoke_calls: list[dict] = []
         self.rag_calls: list[dict] = []
+        self.get_calls: list[dict] = []
         self.health_calls = 0
         self.closed = False
 
@@ -164,6 +195,19 @@ class HarnessStub:
             return ResponseStub(payload=rag_ingest_payload(correlation_id=correlation_id, source_url=payload.get("source_url")))
         if path == "/v1/rag/query":
             return ResponseStub(payload=rag_search_payload(correlation_id=correlation_id))
+        if path == "/v1/agent/runs":
+            return ResponseStub(status_code=202, payload=run_submit_payload(correlation_id=correlation_id, thread_id=payload.get("thread_id", VALID_THREAD_ID)))
+        return ResponseStub(status_code=404, payload={"detail": "unknown path"})
+
+    async def get_json(self, path: str, *, correlation_id: str):
+        self.get_calls.append({"path": path, "correlation_id": correlation_id})
+        if self.get_exception is not None:
+            raise self.get_exception
+        if self.get_response is not None:
+            return self.get_response
+        if path.startswith("/v1/agent/runs/"):
+            run_id = path.rsplit("/", 1)[-1]
+            return ResponseStub(payload=run_status_payload(run_id=run_id, correlation_id=correlation_id))
         return ResponseStub(status_code=404, payload={"detail": "unknown path"})
 
     async def health(self):

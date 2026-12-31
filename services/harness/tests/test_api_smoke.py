@@ -81,6 +81,12 @@ def make_settings() -> Settings:
         rag_browser_wait_after_load_ms=1000,
         smoke_rag_limit=5,
         smoke_rag_score_threshold=0.45,
+        smoke_max_loops=0,
+        runs_max_concurrent=2,
+        runs_default_max_steps=24,
+        runs_default_wall_clock_ms=600000,
+        runs_max_steps_cap=40,
+        runs_wall_clock_cap_ms=1800000,
     )
 
 
@@ -173,7 +179,7 @@ def test_agent_smoke_endpoint_executes_graph_and_propagates_ids(client):
     assert payload["selected_urls"] == ["https://example.com/article"]
     assert payload["source_documents"][0]["adapter"] == "scrape"
     assert payload["synthesis"] == "Grounded smoke synthesis."
-    assert payload["steps_used"] == 5
+    assert payload["steps_used"] == 6
     assert search.requests[0].correlation_id == "phase3-test-0001"
     assert scraper.requests[0].correlation_id == "phase3-test-0001"
     assert inference.requests[0].correlation_id == "phase3-test-0001"
@@ -239,4 +245,4 @@ def test_agent_smoke_endpoint_returns_rag_hits_and_kb_only_synthesis(client):
     assert len(search_errors) == 1
     assert search_errors[0]["recoverable"] is True
     nodes = [step["node"] for step in payload["step_trace"]]
-    assert nodes == ["plan_node", "retrieve_node", "search_node", "synthesize_node", "success_node"]
+    assert nodes == ["plan_node", "retrieve_node", "search_node", "evaluate_node", "synthesize_node", "success_node"]

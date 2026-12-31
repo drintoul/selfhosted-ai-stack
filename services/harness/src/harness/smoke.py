@@ -6,7 +6,7 @@ import uuid
 
 from harness.adapters.live import build_live_adapters
 from harness.agents.smoke_graph import build_smoke_graph
-from harness.agents.smoke_state import SmokeError, SmokeGraphState, SmokeRagHit, SmokeRunOutput, SmokeSourceDocument, SmokeStepTrace
+from harness.agents.smoke_state import SmokeError, SmokeEvaluation, SmokeGraphState, SmokeRagHit, SmokeRunOutput, SmokeSourceDocument, SmokeStepTrace
 from harness.config import Settings, load_settings
 from harness.logging import correlation_id_context
 from harness.persistence.postgres import open_postgres_checkpointer
@@ -42,6 +42,8 @@ def smoke_output_from_state(state: SmokeGraphState, budget: ExecutionBudget, thr
         synthesis=state.get("synthesis"),
         errors=[SmokeError.model_validate(item) for item in state.get("errors", [])],
         step_trace=[SmokeStepTrace.model_validate(item) for item in state.get("step_trace", [])],
+        loop_count=int(state.get("loop_count") or 0),
+        evaluations=[SmokeEvaluation.model_validate(item) for item in state.get("evaluations", [])],
         steps_used=budget.steps_used,
         search_result_count=len(state.get("search_results", [])),
         extracted_content_chars=len(content),
@@ -49,10 +51,11 @@ def smoke_output_from_state(state: SmokeGraphState, budget: ExecutionBudget, thr
     )
 
 
-async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings: Settings, search_adapter, scraper_adapter, browser_adapter, inference_adapter, vector_adapter, checkpointer=None) -> SmokeRunOutput:
+async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings: Settings, search_adapter, scraper_adapter, browser_adapter, inference_adapter, vector_adapter, checkpointer=None, max_loops: int | None = None, max_steps: int | None = None, wall_clock_timeout_ms: int | None = None) -> SmokeRunOutput:
+    effective_max_loops = settings.smoke_max_loops if max_loops is None else max(0, min(4, max_loops))
     budget = ExecutionBudget(
-        max_steps=settings.policy_max_steps,
-        wall_clock_timeout_ms=settings.policy_wall_clock_timeout_ms,
+        max_steps=max_steps or settings.policy_max_steps,
+        wall_clock_timeout_ms=wall_clock_timeout_ms or settings.policy_wall_clock_timeout_ms,
         crawl_cap=settings.policy_crawl_cap,
     )
     graph = build_smoke_graph(
@@ -71,6 +74,11 @@ async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings
         "correlation_id": correlation_id,
         "research_queries": [],
         "planner_status": None,
+        "max_loops": effective_max_loops,
+        "loop_count": 0,
+        "tried_queries": [],
+        "failed_urls": [],
+        "evaluations": [],
         "search_results": [],
         "selected_url": None,
         "selected_urls": [],

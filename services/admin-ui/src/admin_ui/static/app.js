@@ -3,6 +3,11 @@ const byId=id=>document.getElementById(id);
 const fmt=value=>JSON.stringify(value,null,2);
 const operationTimers={};
 const operationTokens={};
+const RUN_POLL_INTERVAL_MS=2500;
+const RUN_POLL_CAP_MS=30*60*1000;
+const RUN_POLL_MAX_FAILURES=5;
+const runPolling={token:0,timer:null};
+let activeRunOperation=null;
 
 async function api(path,options={}){
   const response=await fetch(path,{headers:{'Content-Type':'application/json'},...options});
@@ -79,6 +84,7 @@ const tabDataLoaded={rag:false,status:false};
 for(const tab of document.querySelectorAll('.tab')) tab.addEventListener('click',()=>{
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===tab));
   document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===tab.dataset.tab));
+  if(tab.dataset.tab!=='run') stopRunPolling('polling stopped because the workspace changed');
   if(tab.dataset.tab==='rag'&&!tabDataLoaded.rag){
     tabDataLoaded.rag=true;
     refreshCollection();
@@ -131,36 +137,55 @@ function beginOperation(prefix,payload,phase,note){
   const details=byId(`${prefix}-operation`);
   const started=Date.now();
   const state={phase,elapsed:'0.0s',started,startedLabel:new Date(started).toLocaleTimeString(),request:operationPreview(payload),note,error:''};
+  let finished=false;
   details.removeAttribute('hidden'); details.open=true;
   renderOperation(prefix,state);
   operationTimers[prefix]=setInterval(()=>updateOperationElapsed(prefix,state),500);
   const active=()=>operationTokens[prefix]===token;
   return {
+    update(nextPhase,nextNote){
+      if(!active()||finished) return;
+      state.phase=nextPhase||state.phase;
+      if(nextNote!==undefined) state.note=nextNote;
+      state.elapsed=elapsedSince(started);
+      renderOperation(prefix,state);
+    },
+    stop(nextPhase,nextNote){
+      if(!active()||finished) return;
+      finished=true;
+      clearInterval(operationTimers[prefix]);
+      state.phase=nextPhase||'stopped'; state.elapsed=elapsedSince(started);
+      if(nextNote!==undefined) state.note=nextNote;
+      renderOperation(prefix,state);
+    },
     complete(status='ok'){
-      if(!active()) return;
+      if(!active()||finished) return;
+      finished=true;
       clearInterval(operationTimers[prefix]);
       state.phase=`completed (${status})`; state.elapsed=elapsedSince(started);
       renderOperation(prefix,state);
       details.open=String(status).includes('error');
     },
     fail(error){
-      if(!active()) return;
+      if(!active()||finished) return;
+      finished=true;
       clearInterval(operationTimers[prefix]);
       state.phase='failed'; state.elapsed=elapsedSince(started); state.error=error.message||String(error);
       renderOperation(prefix,state);
       details.open=true;
-    }
+    },
+    isFinished(){return finished||!active()}
   };
 }
 
 function resetRunOutputs(){
-  for(const id of ['run-research-body','run-sources','run-kb','run-errors','run-synthesis','run-extraction-preview','run-trace','run-raw']) hideOutput(id);
+  for(const id of ['run-research-body','run-evaluations','run-sources','run-kb','run-errors','run-synthesis','run-extraction-preview','run-trace','run-raw']) hideOutput(id);
   byId('run-graph').hidden=true; byId('run-graph').innerHTML='';
   byId('run-kb').innerHTML=''; byId('run-kb-meta').textContent='';
   for(const id of ['run-errors','run-trace']) byId(id).innerHTML='';
-  byId('run-research-body').innerHTML=''; byId('run-sources').innerHTML='';
+  byId('run-research-body').innerHTML=''; byId('run-evaluations').innerHTML=''; byId('run-sources').innerHTML='';
   for(const id of ['run-synthesis','run-extraction-preview','run-raw']) byId(id).textContent='';
-  for(const id of ['run-research-meta','run-sources-meta','run-errors-meta','run-synthesis-meta','run-extraction-meta','run-trace-meta']) byId(id).textContent='';
+  for(const id of ['run-research-meta','run-evaluations-meta','run-sources-meta','run-errors-meta','run-synthesis-meta','run-extraction-meta','run-trace-meta']) byId(id).textContent='';
   byId('run-badges').innerHTML=''; byId('run-summary').innerHTML='';
 }
 function renderResearchPlan(result){
@@ -200,29 +225,50 @@ function renderErrorList(target,errors){
     return `<li><div class="step-top"><b>${escapeHtml(node)}</b><span class="${recoverable?'warn-text':'error'}">${recoverable?'recoverable':'error'}</span></div><p>${escapeHtml(message)}</p></li>`;
   }).join('');
 }
-const WORKFLOW_NODES=[['plan_node','plan'],['retrieve_node','retrieve'],['search_node','search'],['extract_node','extract'],['synthesize_node','synthesize']];
+const WORKFLOW_NODES=[['plan_node','plan'],['retrieve_node','retrieve'],['search_node','search'],['extract_node','extract'],['evaluate_node','evaluate'],['synthesize_node','synthesize']];
+const TERMINAL_RUN_STATUSES=new Set(['ok','error','interrupted']);
 function renderWorkflowGraph(result){
   const trace=Array.isArray(result.step_trace)?result.step_trace:[];
-  if(!trace.length) return;
-  const byNode={};
-  for(const step of trace) byNode[step.node]=step;
-  const tracedNames=new Set(trace.map(step=>step.node));
-  const furthest=Math.max(...WORKFLOW_NODES.map(([name],index)=>tracedNames.has(name)?index:-1),-1);
-  const terminalReached=tracedNames.has('success_node')||tracedNames.has('error_node');
+  const counts={},latest={};
+  for(const step of trace){
+    if(!step||!step.node) continue;
+    counts[step.node]=(counts[step.node]||0)+1;
+    latest[step.node]=step;
+  }
+  const tracedNames=new Set(Object.keys(counts));
+  const runStatus=String(result.status||'');
+  const terminal=TERMINAL_RUN_STATUSES.has(runStatus)||tracedNames.has('success_node')||tracedNames.has('error_node');
+  const lastTrace=trace[trace.length-1]||null;
+  let current=null;
+  if(!terminal){
+    if(!lastTrace) current='plan_node';
+    else{
+      const lastIndex=WORKFLOW_NODES.findIndex(([name])=>name===lastTrace.node);
+      if(lastIndex>=0&&lastIndex<WORKFLOW_NODES.length-1) current=WORKFLOW_NODES[lastIndex+1][0];
+      else if(lastTrace.node==='synthesize_node') current='outcome';
+      const lastStatus=String(lastTrace.status||''),lastDetail=String(lastTrace.detail||'').toLowerCase();
+      if(lastTrace.node==='search_node'&&(lastStatus.includes('fail')||lastStatus.includes('error'))) current='evaluate_node';
+      if(lastTrace.node==='evaluate_node'&&lastDetail.includes('looping to search')) current='search_node';
+    }
+  }
   const parts=[];
   WORKFLOW_NODES.forEach(([name,label],index)=>{
+    const count=counts[name]||0,step=latest[name];
     let state='pending';
-    if(byNode[name]) state=byNode[name].status==='completed'?'completed':'failed';
-    else if(index<furthest||(terminalReached&&index<=furthest+1)) state='skipped';
-    const detail=byNode[name]?escapeHtml(byNode[name].detail||''):state;
-    parts.push(`<span class="wf-node ${state}" title="${detail}"><b>${escapeHtml(label)}</b><span>${escapeHtml(state)}</span></span>`);
+    if(current===name) state='running';
+    else if(count) state=String(step.status||'').includes('fail')||String(step.status||'').includes('error')?'failed':'completed';
+    const detail=step?`${step.detail||step.status||state}${count>1?` · executed ${count} times`:''}`:state;
+    const repeat=count>1?`<span class="wf-repeat" aria-label="executed ${count} times">×${count}</span>`:'';
+    const loop=name==='evaluate_node'?'<span class="wf-loop" title="loops back to search when evidence is insufficient" aria-label="loops back to search when evidence is insufficient">↩</span>':'';
+    parts.push(`<span class="wf-node ${state}" title="${escapeHtml(detail)}"><b>${escapeHtml(label)}</b>${loop}${repeat}<span>${escapeHtml(state)}</span></span>`);
     if(index<WORKFLOW_NODES.length-1) parts.push('<span class="wf-arrow" aria-hidden="true">→</span>');
   });
-  const terminal=tracedNames.has('success_node')?['outcome','ok']:tracedNames.has('error_node')?['outcome','error']:null;
-  if(terminal){
-    parts.push('<span class="wf-arrow" aria-hidden="true">→</span>');
-    parts.push(`<span class="wf-node ${terminal[1]==='ok'?'completed':'failed'}"><b>${escapeHtml(terminal[0])}</b><span>${escapeHtml(result.status||terminal[1])}</span></span>`);
-  }
+  let outcomeState='pending',outcomeLabel='pending';
+  if(tracedNames.has('success_node')||runStatus==='ok'){outcomeState='completed';outcomeLabel='ok'}
+  else if(tracedNames.has('error_node')||runStatus==='error'||runStatus==='interrupted'){outcomeState='failed';outcomeLabel=runStatus==='interrupted'?'interrupted':'error'}
+  else if(current==='outcome'){outcomeState='running';outcomeLabel='running'}
+  parts.push('<span class="wf-arrow" aria-hidden="true">→</span>');
+  parts.push(`<span class="wf-node ${outcomeState}" title="${escapeHtml(outcomeLabel)}"><b>outcome</b><span>${escapeHtml(outcomeLabel)}</span></span>`);
   const graph=byId('run-graph');
   graph.innerHTML=parts.join('');
   graph.hidden=false;
@@ -249,27 +295,68 @@ function renderRagHits(result){
   byId('run-kb-meta').textContent=`${hits.length} hit${hits.length===1?'':'s'} · ${escapeHtml(result.rag_status||'ok')}`;
   revealOutput('run-kb',true);
 }
+function renderEvaluations(result){
+  const evaluations=Array.isArray(result.evaluations)?result.evaluations:[];
+  if(!evaluations.length) return;
+  byId('run-evaluations').innerHTML=evaluations.map((evaluation,index)=>{
+    const loop=evaluation.loop??index+1;
+    const sufficient=evaluation.sufficient===true;
+    const missing=Array.isArray(evaluation.missing)?evaluation.missing.join('; '):(evaluation.missing||'—');
+    const followups=Array.isArray(evaluation.followup_queries)?evaluation.followup_queries.filter(Boolean):[];
+    const outcome=evaluation.outcome||(sufficient?'sufficient':'insufficient');
+    const outcomeState=sufficient?'ok':'warn';
+    const followupList=followups.length?`<ol class="research-query-list evaluation-followups">${followups.map(query=>`<li><span>${escapeHtml(query)}</span></li>`).join('')}</ol>`:'<p class="empty-state">No follow-up queries.</p>';
+    return `<details class="accordion nested-accordion evaluation-item"${index===0?' open':''}>
+      <summary><span>Loop ${escapeHtml(loop)} · ${sufficient?'sufficient':'insufficient'}</span><span class="summary-meta">${escapeHtml(outcome)}</span></summary>
+      <div class="hit-body">
+        <div class="cards compact-cards">${cards([
+          ['loop',loop],['sufficient',sufficient?'yes':'no'],['missing',missing]
+        ])}</div>
+        <p><span class="status-pill ${outcomeState}"><span>outcome</span><b>${escapeHtml(outcome)}</b></span></p>
+        <h3>Follow-up queries</h3>
+        ${followupList}
+      </div>
+    </details>`;
+  }).join('');
+  byId('run-evaluations-meta').textContent=`${evaluations.length} evaluation${evaluations.length===1?'':'s'}`;
+  revealOutput('run-evaluations',evaluations.length>1);
+}
 function renderRunFailure(error){
   byId('run-summary').innerHTML=cards([['status','client_error']]);
   renderErrorList(byId('run-errors'),[{node:'client',message:error.message||String(error),recoverable:false}]);
   byId('run-errors-meta').textContent='1 error';
   revealOutput('run-errors',true);
 }
-function renderRunResult(result){
-  byId('run-badges').innerHTML=copyBadge('correlation_id',result.correlation_id)+copyBadge('thread_id',result.thread_id);
+function renderStepTrace(trace){
+  const steps=(trace||[]).map((step,index)=>`<li><div class="step-top"><b>#${index+1} ${escapeHtml(step.node||'step')}</b><span>${escapeHtml(step.status||'')}</span></div><p>${escapeHtml(step.detail||'')}</p></li>`).join('');
+  if(steps){
+    byId('run-trace').innerHTML=steps;
+    byId('run-trace-meta').textContent=`${(trace||[]).length} steps`;
+    revealOutput('run-trace',true);
+  }
+}
+function renderRunResult(result,envelope={}){
+  const trace=Array.isArray(result.step_trace)?result.step_trace:(Array.isArray(envelope.step_trace)?envelope.step_trace:[]);
+  const status=envelope.status||result.status;
+  byId('run-badges').innerHTML=copyBadge('correlation_id',result.correlation_id||envelope.correlation_id)+copyBadge('thread_id',result.thread_id||envelope.thread_id);
   byId('run-summary').innerHTML=cards([
-    ['status',result.status],['selected_url',result.selected_url],['source_adapter',result.source_adapter],
+    ['status',status],['selected_url',result.selected_url],['source_adapter',result.source_adapter],
     ['rag_status',result.rag_status],['rag_hits',result.rag_hit_count],
-    ['steps_used',result.steps_used],['search_results',result.search_result_count],['extracted_chars',result.extracted_content_chars],['errors',(result.errors||[]).length]
+    ['steps_used',result.steps_used],['loop_count',result.loop_count],['search_results',result.search_result_count],['extracted_chars',result.extracted_content_chars],['errors',(result.errors||[]).length]
   ]);
-  renderWorkflowGraph(result);
+  renderWorkflowGraph({...result,step_trace:trace,status});
   const errors=Array.isArray(result.errors)?result.errors:[];
   if(errors.length){
     renderErrorList(byId('run-errors'),errors);
     byId('run-errors-meta').textContent=`${errors.length} error${errors.length===1?'':'s'}`;
     revealOutput('run-errors',true);
+  }else if(envelope.error){
+    renderErrorList(byId('run-errors'),[{node:'run',message:envelope.error,recoverable:false}]);
+    byId('run-errors-meta').textContent='1 error';
+    revealOutput('run-errors',true);
   }
   renderResearchPlan(result);
+  renderEvaluations(result);
   renderSourceDocuments(result);
   renderRagHits(result);
   if(result.synthesis){
@@ -282,27 +369,117 @@ function renderRunResult(result){
     byId('run-extraction-meta').textContent=`${String(result.extracted_content_preview).length} preview chars`;
     revealOutput('run-extraction-preview',!result.synthesis);
   }
-  const steps=(result.step_trace||[]).map((step,index)=>`<li><div class="step-top"><b>#${index+1} ${escapeHtml(step.node||'step')}</b><span>${escapeHtml(step.status||'')}</span></div><p>${escapeHtml(step.detail||'')}</p></li>`).join('');
-  if(steps){
-    byId('run-trace').innerHTML=steps;
-    byId('run-trace-meta').textContent=`${(result.step_trace||[]).length} steps`;
-    revealOutput('run-trace',true);
-  }
+  renderStepTrace(trace);
   showOutput('run-raw',result,false);
+}
+function renderRunWarning(message){
+  renderErrorList(byId('run-errors'),[{node:'client',message,recoverable:true}]);
+  byId('run-errors-meta').textContent='polling warning';
+  revealOutput('run-errors',true);
+}
+function renderTerminalRunWithoutResult(status){
+  const trace=Array.isArray(status.step_trace)?status.step_trace:[];
+  byId('run-badges').innerHTML=copyBadge('run_id',status.run_id)+copyBadge('correlation_id',status.correlation_id)+copyBadge('thread_id',status.thread_id);
+  byId('run-summary').innerHTML=cards([
+    ['status',status.status],['run_id',status.run_id],['created_at',status.created_at],['started_at',status.started_at],['finished_at',status.finished_at],['error',status.error]
+  ]);
+  renderWorkflowGraph(status);
+  renderStepTrace(trace);
+  renderErrorList(byId('run-errors'),[{node:'run',message:status.error||'run finished without a result object',recoverable:false}]);
+  byId('run-errors-meta').textContent='1 error';
+  revealOutput('run-errors',true);
+  showOutput('run-raw',status,false);
+}
+function terminalRun(status){return TERMINAL_RUN_STATUSES.has(String(status.status||''))}
+function clearRunPollTimer(){
+  if(runPolling.timer) clearTimeout(runPolling.timer);
+  runPolling.timer=null;
+}
+function stopRunPolling(reason){
+  runPolling.token+=1;
+  clearRunPollTimer();
+  if(reason&&activeRunOperation&&!activeRunOperation.isFinished()){
+    activeRunOperation.stop('polling stopped',`${reason}. The run may still be executing upstream; submit a new run to start another poll.`);
+  }
+  if(reason) activeRunOperation=null;
+}
+function scheduleRunPoll(runId,operation,token,startedAt,failures){
+  if(token!==runPolling.token) return;
+  clearRunPollTimer();
+  runPolling.timer=setTimeout(()=>pollRunStatus(runId,operation,token,startedAt,failures),RUN_POLL_INTERVAL_MS);
+}
+async function pollRunStatus(runId,operation,token,startedAt,failures){
+  if(token!==runPolling.token) return;
+  if(Date.now()-startedAt>=RUN_POLL_CAP_MS){
+    const message='Polling stopped after the 30 minute client-side cap; the run may still be executing upstream.';
+    operation.stop('polling cap reached',message);
+    renderRunWarning(message);
+    activeRunOperation=null;
+    return;
+  }
+  try{
+    const status=await api(`/api/runs/${encodeURIComponent(runId)}`);
+    if(token!==runPolling.token) return;
+    renderWorkflowGraph(status);
+    operation.update(`run ${status.status||'running'}`,`Polling run ${runId} every ${RUN_POLL_INTERVAL_MS/1000} seconds. Partial node states update as step_trace entries arrive.`);
+    if(terminalRun(status)){
+      clearRunPollTimer();
+      activeRunOperation=null;
+      if(status.result&&typeof status.result==='object'){
+        const result={correlation_id:status.correlation_id,thread_id:status.thread_id,...status.result};
+        operation.complete(status.status||'ok');
+        renderRunResult(result,status);
+      }else{
+        operation.complete(status.status||'error');
+        renderTerminalRunWithoutResult(status);
+      }
+      return;
+    }
+    scheduleRunPoll(runId,operation,token,startedAt,0);
+  }catch(error){
+    if(token!==runPolling.token) return;
+    const nextFailures=failures+1;
+    if(nextFailures>=RUN_POLL_MAX_FAILURES){
+      const message=`Polling failed ${nextFailures} consecutive times; giving up. Last error: ${error.message||error}`;
+      operation.stop('polling failed',message);
+      renderRunWarning(message);
+      activeRunOperation=null;
+      return;
+    }
+    operation.update(`polling warning ${nextFailures}/${RUN_POLL_MAX_FAILURES}`,`Transient poll failure: ${error.message||error}. Retrying without overlapping requests.`);
+    scheduleRunPoll(runId,operation,token,startedAt,nextFailures);
+  }
 }
 $('#run-form').addEventListener('submit',async event=>{
   event.preventDefault();
+  stopRunPolling();
+  const token=++runPolling.token;
   const payload=fields(event.target);
   resetRunOutputs();
-  const operation=beginOperation('run',payload,'waiting for harness response','The backend does not stream node events yet; this accordion tracks the live request. The ordered node trace, extraction preview, errors, and synthesis appear below when the response arrives.');
+  const operation=beginOperation('run',payload,'submitting asynchronous run','The gateway accepts the run immediately, then this console polls status every 2.5 seconds. The workflow graph below updates from partial step_trace data while nodes execute.');
+  activeRunOperation=operation;
+  let accepted;
   try{
-    const result=await api('/api/run',{method:'POST',body:fmt(payload)});
-    operation.complete(result.status||'ok');
-    renderRunResult(result);
+    accepted=await api('/api/runs',{method:'POST',body:fmt(payload)});
   }catch(error){
+    if(token!==runPolling.token) return;
+    activeRunOperation=null;
     operation.fail(error);
     renderRunFailure(error);
+    return;
   }
+  if(token!==runPolling.token) return;
+  if(!accepted.run_id){
+    activeRunOperation=null;
+    const error=new Error('gateway did not return a run_id');
+    operation.fail(error);
+    renderRunFailure(error);
+    return;
+  }
+  const startedAt=Date.now();
+  operation.update(`run ${accepted.status||'running'}`,`Accepted run ${accepted.run_id}; polling begins shortly.`);
+  renderWorkflowGraph({status:accepted.status||'running',step_trace:[]});
+  scheduleRunPoll(accepted.run_id,operation,token,startedAt,0);
 });
 
 function syncIngestSourceInputs(){

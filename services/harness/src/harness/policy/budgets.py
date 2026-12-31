@@ -27,6 +27,14 @@ class ExecutionBudget:
     def elapsed_ms(self) -> int:
         return int((time.monotonic() - self.started_monotonic) * 1000)
 
+    @property
+    def remaining_steps(self) -> int:
+        return self.max_steps - self.steps_used
+
+    @property
+    def remaining_ms(self) -> int:
+        return self.wall_clock_timeout_ms - self.elapsed_ms
+
     def check_time(self) -> None:
         if self.elapsed_ms >= self.wall_clock_timeout_ms:
             raise BudgetExceeded(f"wall-clock budget of {self.wall_clock_timeout_ms}ms exceeded")

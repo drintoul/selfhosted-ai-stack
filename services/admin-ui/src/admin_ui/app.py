@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from admin_ui.contracts import RagIngestRequest, RagQueryRequest, RunRequest, safe_thread_id
+from admin_ui.contracts import RagIngestRequest, RagQueryRequest, RunRequest, RunSubmitRequest, safe_run_id, safe_thread_id
 from admin_ui.gateway_client import GatewayClientError, GatewayClientTimeout
 
 router = APIRouter()
@@ -26,7 +26,14 @@ def correlation_for(payload: BaseModel | None, request: Request) -> str:
     return correlation_id
 
 
-async def upstream_json(request: Request, method: str, path: str, payload: dict | None, correlation_id: str):
+async def upstream_json(
+    request: Request,
+    method: str,
+    path: str,
+    payload: dict | None,
+    correlation_id: str,
+    expected_status: int = 200,
+):
     client = request.app.state.gateway_client
     try:
         if method == "POST":
@@ -37,7 +44,7 @@ async def upstream_json(request: Request, method: str, path: str, payload: dict 
         raise HTTPException(status_code=504, detail="gateway operation timed out") from exc
     except GatewayClientError as exc:
         raise HTTPException(status_code=502, detail="gateway operation unavailable") from exc
-    if response.status_code != 200:
+    if response.status_code != expected_status:
         raise HTTPException(status_code=502, detail="gateway operation failed")
     try:
         return response.json()
@@ -82,6 +89,25 @@ async def run(payload: RunRequest, request: Request):
     body = payload.model_dump(mode="json", exclude_none=True)
     body["correlation_id"] = correlation_id
     return await upstream_json(request, "POST", "/v1/run", body, correlation_id)
+
+
+@router.post("/api/runs")
+async def create_run(payload: RunSubmitRequest, request: Request):
+    rate_limit(request)
+    correlation_id = correlation_for(payload, request)
+    body = payload.model_dump(mode="json", exclude_none=True)
+    body["correlation_id"] = correlation_id
+    result = await upstream_json(request, "POST", "/v1/runs", body, correlation_id, expected_status=202)
+    return JSONResponse(content=result, status_code=202)
+
+
+@router.get("/api/runs/{run_id}")
+async def get_run(run_id: str, request: Request):
+    rate_limit(request)
+    if not safe_run_id(run_id):
+        raise HTTPException(status_code=422, detail="run ID format is invalid")
+    correlation_id = correlation_for(None, request)
+    return await upstream_json(request, "GET", f"/v1/runs/{run_id}", None, correlation_id)
 
 
 @router.post("/api/rag/ingest")

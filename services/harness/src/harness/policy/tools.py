@@ -14,6 +14,7 @@ DEFAULT_TOOL_ALLOWLISTS: Mapping[str, frozenset[str]] = MappingProxyType(
         "retrieve_node": frozenset({"vector"}),
         "search_node": frozenset({"search"}),
         "extract_node": frozenset({"scrape", "browser"}),
+        "evaluate_node": frozenset({"inference"}),
         "synthesize_node": frozenset({"inference"}),
         "success_node": frozenset(),
         "error_node": frozenset(),

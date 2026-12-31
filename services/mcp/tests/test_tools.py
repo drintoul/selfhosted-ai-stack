@@ -6,8 +6,8 @@ from mcp.client import Client
 from mcp.shared.exceptions import MCPError
 
 from mcp_server.harness_client import HarnessClientError, HarnessClientTimeout
-from mcp_server.server import RAG_INGEST_TOOL, RAG_SEARCH_TOOL, RUN_AGENT_SMOKE_TOOL, build_mcp_server
-from tests.helpers import HarnessStub, ResponseStub, VALID_CORRELATION_ID, VALID_THREAD_ID
+from mcp_server.server import RAG_INGEST_TOOL, RAG_SEARCH_TOOL, RUN_AGENT_SMOKE_TOOL, RUN_AGENT_STATUS_TOOL, RUN_AGENT_SUBMIT_TOOL, build_mcp_server
+from tests.helpers import HarnessStub, ResponseStub, VALID_CORRELATION_ID, VALID_RUN_ID, VALID_THREAD_ID
 
 
 async def call_tool(harness: HarnessStub, arguments: dict, tool_name=RUN_AGENT_SMOKE_TOOL, **client_kwargs):
@@ -17,11 +17,11 @@ async def call_tool(harness: HarnessStub, arguments: dict, tool_name=RUN_AGENT_S
 
 
 @pytest.mark.anyio
-async def test_tool_list_exposes_exactly_three_closed_schema_tools():
+async def test_tool_list_exposes_exactly_five_closed_schema_tools():
     server = build_mcp_server(HarnessStub())
     async with Client(server, mode="legacy") as client:
         tools = await client.list_tools()
-    assert [tool.name for tool in tools.tools] == [RUN_AGENT_SMOKE_TOOL, RAG_INGEST_TOOL, RAG_SEARCH_TOOL]
+    assert [tool.name for tool in tools.tools] == [RUN_AGENT_SMOKE_TOOL, RUN_AGENT_SUBMIT_TOOL, RUN_AGENT_STATUS_TOOL, RAG_INGEST_TOOL, RAG_SEARCH_TOOL]
     by_name = {tool.name: tool.input_schema for tool in tools.tools}
     assert all(schema["type"] == "object" for schema in by_name.values())
     assert all(schema["additionalProperties"] is False for schema in by_name.values())
@@ -31,6 +31,14 @@ async def test_tool_list_exposes_exactly_three_closed_schema_tools():
     assert set(smoke["properties"]) == {"query", "thread_id", "correlation_id"}
     assert smoke["properties"]["query"]["minLength"] == 1
     assert smoke["properties"]["query"]["maxLength"] == 512
+
+    submit = by_name[RUN_AGENT_SUBMIT_TOOL]
+    assert submit["required"] == ["query"]
+    assert set(submit["properties"]) == {"query", "thread_id", "correlation_id", "options"}
+
+    status = by_name[RUN_AGENT_STATUS_TOOL]
+    assert status["required"] == ["run_id"]
+    assert set(status["properties"]) == {"run_id"}
 
     ingest = by_name[RAG_INGEST_TOOL]
     assert set(ingest["properties"]) == {"text", "source_url", "thread_id", "correlation_id", "metadata"}
@@ -332,3 +340,199 @@ async def test_rag_mismatched_upstream_correlation_is_rejected():
     result = await call_tool(harness, {"query": "q", "correlation_id": VALID_CORRELATION_ID}, tool_name=RAG_SEARCH_TOOL)
     assert result.is_error is True
     assert "harness returned mismatched correlation ID" in result.content[0].text
+
+
+@pytest.mark.anyio
+async def test_run_agent_submit_happy_path_forwards_ids_and_options():
+    harness = HarnessStub()
+    result = await call_tool(
+        harness,
+        {
+            "query": "example domain",
+            "thread_id": VALID_THREAD_ID,
+            "correlation_id": VALID_CORRELATION_ID,
+            "options": {"max_loops": 2, "max_steps": 16, "wall_clock_timeout_ms": 60000},
+        },
+        tool_name=RUN_AGENT_SUBMIT_TOOL,
+    )
+    assert result.is_error is False
+    assert result.structured_content["status"] == "running"
+    assert result.structured_content["run_id"] == VALID_RUN_ID
+    assert result.structured_content["correlation_id"] == VALID_CORRELATION_ID
+    call = harness.rag_calls[0]
+    assert call["path"] == "/v1/agent/runs"
+    assert call["correlation_id"] == VALID_CORRELATION_ID
+    assert call["payload"] == {
+        "query": "example domain",
+        "correlation_id": VALID_CORRELATION_ID,
+        "thread_id": VALID_THREAD_ID,
+        "options": {"max_loops": 2, "max_steps": 16, "wall_clock_timeout_ms": 60000},
+    }
+
+
+@pytest.mark.anyio
+async def test_run_agent_submit_omitted_ids_generate_correlation_and_omit_optional_fields():
+    harness = HarnessStub()
+    result = await call_tool(harness, {"query": "example domain"}, tool_name=RUN_AGENT_SUBMIT_TOOL)
+    assert result.is_error is False
+    call = harness.rag_calls[0]
+    generated = call["correlation_id"]
+    uuid.UUID(generated)
+    assert call["payload"]["correlation_id"] == generated
+    assert "thread_id" not in call["payload"]
+    assert "options" not in call["payload"]
+    assert result.structured_content["correlation_id"] == generated
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"query": "", "correlation_id": VALID_CORRELATION_ID},
+        {"query": "x" * 513, "correlation_id": VALID_CORRELATION_ID},
+        {"query": "q", "options": {"max_loops": 5}, "correlation_id": VALID_CORRELATION_ID},
+        {"query": "q", "options": {"max_steps": 2}, "correlation_id": VALID_CORRELATION_ID},
+        {"query": "q", "options": {"wall_clock_timeout_ms": 100}, "correlation_id": VALID_CORRELATION_ID},
+    ],
+)
+async def test_run_agent_submit_invalid_inputs_are_rejected_before_upstream(arguments):
+    harness = HarnessStub()
+    result = await call_tool(harness, arguments, tool_name=RUN_AGENT_SUBMIT_TOOL)
+    assert result.is_error is True
+    assert harness.rag_calls == []
+
+
+@pytest.mark.anyio
+async def test_run_agent_submit_extra_arguments_are_protocol_errors():
+    harness = HarnessStub()
+    server = build_mcp_server(harness)
+    async with Client(server, mode="legacy") as client:
+        with pytest.raises(MCPError) as exc_info:
+            await client.call_tool(
+                RUN_AGENT_SUBMIT_TOOL,
+                {"query": "q", "correlation_id": VALID_CORRELATION_ID, "extra": True},
+            )
+    assert exc_info.value.code == -32602
+    assert harness.rag_calls == []
+
+
+@pytest.mark.anyio
+async def test_run_agent_submit_upstream_errors_are_sanitized():
+    timeout = HarnessStub(rag_exception=HarnessClientTimeout("raw timeout http://internal-upstream"))
+    result = await call_tool(timeout, {"query": "q", "correlation_id": VALID_CORRELATION_ID}, tool_name=RUN_AGENT_SUBMIT_TOOL)
+    assert result.is_error is True
+    assert "harness run operation timed out" in result.content[0].text
+    assert "internal-upstream" not in result.content[0].text
+
+    failing = HarnessStub(rag_exception=HarnessClientError("raw transport http://internal-upstream"))
+    result = await call_tool(failing, {"query": "q", "correlation_id": VALID_CORRELATION_ID}, tool_name=RUN_AGENT_SUBMIT_TOOL)
+    assert result.is_error is True
+    assert "harness run operation unavailable" in result.content[0].text
+    assert "internal-upstream" not in result.content[0].text
+
+    wrong_status = HarnessStub(rag_response=ResponseStub(status_code=200, payload={"detail": "raw backend detail"}))
+    result = await call_tool(wrong_status, {"query": "q", "correlation_id": VALID_CORRELATION_ID}, tool_name=RUN_AGENT_SUBMIT_TOOL)
+    assert result.is_error is True
+    assert "harness run operation failed" in result.content[0].text
+    assert "raw backend detail" not in result.content[0].text
+
+    malformed = HarnessStub(rag_response=ResponseStub(status_code=202, malformed_json=True))
+    result = await call_tool(malformed, {"query": "q", "correlation_id": VALID_CORRELATION_ID}, tool_name=RUN_AGENT_SUBMIT_TOOL)
+    assert result.is_error is True
+    assert "harness returned malformed run operation result" in result.content[0].text
+
+
+@pytest.mark.anyio
+async def test_run_agent_submit_mismatched_correlation_is_rejected():
+    bad_payload = {"status": "running", "run_id": VALID_RUN_ID, "correlation_id": "mismatch-12345678", "thread_id": VALID_THREAD_ID}
+    harness = HarnessStub(rag_response=ResponseStub(status_code=202, payload=bad_payload))
+    result = await call_tool(harness, {"query": "q", "correlation_id": VALID_CORRELATION_ID}, tool_name=RUN_AGENT_SUBMIT_TOOL)
+    assert result.is_error is True
+    assert "harness returned mismatched correlation ID" in result.content[0].text
+
+
+@pytest.mark.anyio
+async def test_run_agent_status_happy_path_returns_full_status():
+    harness = HarnessStub()
+    result = await call_tool(harness, {"run_id": VALID_RUN_ID}, tool_name=RUN_AGENT_STATUS_TOOL)
+    assert result.is_error is False
+    assert result.structured_content["status"] == "ok"
+    assert result.structured_content["run_id"] == VALID_RUN_ID
+    assert result.structured_content["result"]["loop_count"] == 1
+    assert result.structured_content["result"]["evaluations"][0]["outcome"] == "exit_sufficient"
+    assert result.structured_content["step_trace"][0]["node"] == "success_node"
+    call = harness.get_calls[0]
+    assert call["path"] == f"/v1/agent/runs/{VALID_RUN_ID}"
+    uuid.UUID(call["correlation_id"])
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "run_id",
+    [
+        "not-a-run-id",
+        "../healthz",
+        "123e4567-e89b-42d3-a456-42661417400z",
+        "123e4567",
+    ],
+)
+async def test_run_agent_status_invalid_run_id_is_rejected_before_upstream(run_id):
+    harness = HarnessStub()
+    result = await call_tool(harness, {"run_id": run_id}, tool_name=RUN_AGENT_STATUS_TOOL)
+    assert result.is_error is True
+    assert harness.get_calls == []
+
+
+@pytest.mark.anyio
+async def test_run_agent_status_extra_arguments_are_protocol_errors():
+    harness = HarnessStub()
+    server = build_mcp_server(harness)
+    async with Client(server, mode="legacy") as client:
+        with pytest.raises(MCPError) as exc_info:
+            await client.call_tool(
+                RUN_AGENT_STATUS_TOOL,
+                {"run_id": VALID_RUN_ID, "correlation_id": VALID_CORRELATION_ID},
+            )
+    assert exc_info.value.code == -32602
+    assert harness.get_calls == []
+
+
+@pytest.mark.anyio
+async def test_run_agent_status_upstream_errors_are_sanitized():
+    timeout = HarnessStub(get_exception=HarnessClientTimeout("raw timeout http://internal-upstream"))
+    result = await call_tool(timeout, {"run_id": VALID_RUN_ID}, tool_name=RUN_AGENT_STATUS_TOOL)
+    assert result.is_error is True
+    assert "harness run operation timed out" in result.content[0].text
+    assert "internal-upstream" not in result.content[0].text
+
+    failing = HarnessStub(get_exception=HarnessClientError("raw transport http://internal-upstream"))
+    result = await call_tool(failing, {"run_id": VALID_RUN_ID}, tool_name=RUN_AGENT_STATUS_TOOL)
+    assert result.is_error is True
+    assert "harness run operation unavailable" in result.content[0].text
+
+    not_found = HarnessStub(get_response=ResponseStub(status_code=404, payload={"detail": "run not found raw"}))
+    result = await call_tool(not_found, {"run_id": VALID_RUN_ID}, tool_name=RUN_AGENT_STATUS_TOOL)
+    assert result.is_error is True
+    assert "harness run operation failed" in result.content[0].text
+    assert "run not found raw" not in result.content[0].text
+
+    malformed = HarnessStub(get_response=ResponseStub(status_code=200, malformed_json=True))
+    result = await call_tool(malformed, {"run_id": VALID_RUN_ID}, tool_name=RUN_AGENT_STATUS_TOOL)
+    assert result.is_error is True
+    assert "harness returned malformed run operation result" in result.content[0].text
+
+
+@pytest.mark.anyio
+async def test_run_agent_status_mismatched_run_id_is_rejected():
+    harness = HarnessStub(get_response=ResponseStub(status_code=200, payload={
+        "status": "ok",
+        "run_id": "00000000-0000-0000-0000-000000000000",
+        "correlation_id": VALID_CORRELATION_ID,
+        "thread_id": VALID_THREAD_ID,
+        "step_trace": [],
+        "result": None,
+        "error": None,
+    }))
+    result = await call_tool(harness, {"run_id": VALID_RUN_ID}, tool_name=RUN_AGENT_STATUS_TOOL)
+    assert result.is_error is True
+    assert "harness returned mismatched run ID" in result.content[0].text

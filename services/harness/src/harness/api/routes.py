@@ -1,3 +1,4 @@
+import json
 import logging
 import re
 import uuid
@@ -7,7 +8,7 @@ from langchain_core.messages import HumanMessage
 
 from harness.agents.graph import build_harness_graph
 from harness.agents.smoke_graph import build_smoke_graph
-from harness.agents.smoke_state import SmokeInvokeRequest, SmokeRunOutput
+from harness.agents.smoke_state import SmokeInvokeRequest, SmokeRunOutput, SmokeRunStatusResponse, SmokeRunSubmitRequest, SmokeRunSubmitResponse
 from harness.agents.state import AgentInvokeRequest, AgentInvokeResponse
 from harness.contracts.v1.audit import AuditEventsResponse
 from harness.logging import current_correlation_id
@@ -164,6 +165,78 @@ async def invoke_smoke_graph(payload: SmokeInvokeRequest, request: Request) -> S
     )
     return result
 
+
+
+
+
+_SAFE_PATH_RUN_ID = re.compile(r"^[0-9a-fA-F-]{32,36}$")
+
+
+@router.post("/v1/agent/runs", response_model=SmokeRunSubmitResponse, status_code=202)
+async def submit_agent_run(payload: SmokeRunSubmitRequest, request: Request) -> SmokeRunSubmitResponse:
+    if current_correlation_id() != payload.correlation_id:
+        raise HTTPException(status_code=400, detail="correlation ID header and payload must match")
+    registry = getattr(request.app.state, "run_registry", None)
+    if registry is None:
+        raise HTTPException(status_code=503, detail="run registry is unavailable")
+    try:
+        run_id, thread_id = await registry.submit(payload)
+    except Exception as exc:
+        logger.warning("run submission failed", extra={"structured_fields": {"reason": str(exc)[:200]}})
+        raise HTTPException(status_code=503, detail="run submission failed") from exc
+    await record_audit_event(
+        request,
+        event_type="agent_run_submit",
+        correlation_id=payload.correlation_id,
+        thread_id=thread_id,
+        status="running",
+        metadata={"run_id": run_id},
+    )
+    return SmokeRunSubmitResponse(status="running", run_id=run_id, correlation_id=payload.correlation_id, thread_id=thread_id)
+
+
+@router.get("/v1/agent/runs/{run_id}", response_model=SmokeRunStatusResponse)
+async def agent_run_status(run_id: str, request: Request) -> SmokeRunStatusResponse:
+    if not _SAFE_PATH_RUN_ID.fullmatch(run_id):
+        raise HTTPException(status_code=422, detail="run ID format is invalid")
+    registry = getattr(request.app.state, "run_registry", None)
+    if registry is None:
+        raise HTTPException(status_code=503, detail="run registry is unavailable")
+    try:
+        row = await registry.load_run(run_id)
+    except Exception as exc:
+        logger.warning("run status query failed")
+        raise HTTPException(status_code=503, detail="run status query failed") from exc
+    if row is None:
+        raise HTTPException(status_code=404, detail="run not found")
+
+    result_payload = row.get("result")
+    if isinstance(result_payload, str):
+        try:
+            result_payload = json.loads(result_payload)
+        except json.JSONDecodeError:
+            result_payload = None
+    result = SmokeRunOutput.model_validate(result_payload) if isinstance(result_payload, dict) else None
+
+    progress = row.get("progress") or {}
+    if isinstance(progress, str):
+        try:
+            progress = json.loads(progress)
+        except json.JSONDecodeError:
+            progress = {}
+    step_trace_source = result.step_trace if result is not None else list(progress.get("step_trace") or [])
+    return SmokeRunStatusResponse(
+        status=row["status"],
+        run_id=str(row["run_id"]),
+        correlation_id=str(row["correlation_id"]),
+        thread_id=str(row["thread_id"]),
+        created_at=str(row.get("created_at") or ""),
+        started_at=row.get("started_at"),
+        finished_at=row.get("finished_at"),
+        step_trace=step_trace_source,
+        result=result,
+        error=row.get("error"),
+    )
 
 
 @router.post("/v1/rag/ingest", response_model=RagIngestResponse)

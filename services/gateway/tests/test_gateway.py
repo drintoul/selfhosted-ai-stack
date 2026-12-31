@@ -57,6 +57,10 @@ def smoke_result(correlation_id="corr-test-0001", thread_id="thread-test-0001"):
         "synthesis": "Grounded smoke synthesis.",
         "errors": [],
         "step_trace": [{"node": "success_node", "status": "completed", "detail": "terminal success"}],
+        "loop_count": 1,
+        "evaluations": [
+            {"loop": 0, "sufficient": True, "missing": "", "followup_queries": [], "outcome": "exit_sufficient"}
+        ],
         "steps_used": 4,
         "search_result_count": 1,
         "extracted_content_chars": 24,
@@ -118,6 +122,25 @@ def checkpoint_audit_result(correlation_id, thread_id="thread-test-0001"):
     }
 
 
+def run_submit_result(correlation_id, run_id="123e4567-e89b-42d3-a456-426614174000", thread_id="thread-test-0001"):
+    return {"status": "running", "run_id": run_id, "correlation_id": correlation_id, "thread_id": thread_id}
+
+
+def run_status_result(run_id="123e4567-e89b-42d3-a456-426614174000"):
+    return {
+        "status": "ok",
+        "run_id": run_id,
+        "correlation_id": "corr-test-0001",
+        "thread_id": "thread-test-0001",
+        "created_at": "2026-12-28T00:00:00.000Z",
+        "started_at": "2026-12-28T00:00:01.000Z",
+        "finished_at": "2026-12-28T00:00:05.000Z",
+        "step_trace": [{"node": "success_node", "status": "completed", "detail": "terminal success"}],
+        "result": smoke_result(),
+        "error": None,
+    }
+
+
 class FakeHarnessClient:
     def __init__(self, *, health_status=200, run_status=200, run_body=None, error=None):
         self.health_status = health_status
@@ -155,6 +178,8 @@ class FakeHarnessClient:
             body = rag_query_result(correlation_id)
         elif path == "/v1/rag/delete":
             body = {"status": "ok", "collection": "harness_documents", "correlation_id": correlation_id, "delete_status": "completed"}
+        elif path == "/v1/agent/runs":
+            return httpx.Response(202, json=run_submit_result(correlation_id, thread_id=payload.get("thread_id", "thread-test-0001")))
         else:
             body = {"unexpected": True}
         return httpx.Response(200, json=body)
@@ -163,7 +188,9 @@ class FakeHarnessClient:
         if self.error:
             raise self.error
         self.get_requests.append((path, correlation_id))
-        if path == "/v1/rag/status":
+        if path.startswith("/v1/agent/runs/"):
+            body = run_status_result(run_id=path.rsplit("/", 1)[-1])
+        elif path == "/v1/rag/status":
             body = rag_status_result(correlation_id)
         elif path.startswith("/v1/agent/checkpoints/"):
             body = checkpoint_audit_result(correlation_id, thread_id=path.rsplit("/", 1)[-1])
@@ -427,3 +454,175 @@ def test_audit_events_proxy_forwards_filters():
     assert path.startswith("/v1/audit/events?")
     assert "limit=5" in path and "event_type=rag_query" in path and "thread_id=thread-test-0001" in path and "correlation_id=corr-audit-1" in path
     assert response.json()["events"][0]["event_type"] == "rag_query"
+
+
+def test_run_contract_accepts_loop_count_and_evaluations():
+    client, _ = make_client()
+    with client:
+        response = client.post("/v1/run", json={"query": "test query", "correlation_id": "corr-test-0001"}, headers=AUTH)
+    assert response.status_code == 200
+    assert response.json()["loop_count"] == 1
+    assert response.json()["evaluations"][0]["outcome"] == "exit_sufficient"
+
+
+def test_submit_run_requires_bearer_authentication():
+    client, fake = make_client()
+    with client:
+        assert client.post("/v1/runs", json={"query": "test query"}).status_code == 401
+        assert client.get("/v1/runs/123e4567-e89b-42d3-a456-426614174000").status_code == 401
+    assert fake.post_requests == []
+    assert fake.get_requests == []
+
+
+def test_submit_run_happy_path_forwards_ids_options_and_returns_202():
+    client, fake = make_client()
+    body = {
+        "query": "test query",
+        "thread_id": "thread-test-0001",
+        "correlation_id": "corr-test-0001",
+        "options": {"max_loops": 2, "max_steps": 16, "wall_clock_timeout_ms": 60000},
+    }
+    with client:
+        response = client.post("/v1/runs", json=body, headers=AUTH)
+    assert response.status_code == 202
+    path, payload, correlation_id = fake.post_requests[0]
+    assert path == "/v1/agent/runs"
+    assert payload == {
+        "query": "test query",
+        "correlation_id": "corr-test-0001",
+        "thread_id": "thread-test-0001",
+        "options": {"max_loops": 2, "max_steps": 16, "wall_clock_timeout_ms": 60000},
+    }
+    assert correlation_id == "corr-test-0001"
+    assert response.json()["status"] == "running"
+    assert response.json()["run_id"] == "123e4567-e89b-42d3-a456-426614174000"
+    assert response.headers["X-Correlation-ID"] == "corr-test-0001"
+
+
+def test_submit_run_generates_uuid_correlation_and_omits_absent_fields():
+    client, fake = make_client()
+    with client:
+        response = client.post("/v1/runs", json={"query": "test query"}, headers=AUTH)
+    assert response.status_code == 202
+    path, payload, correlation_id = fake.post_requests[0]
+    uuid.UUID(payload["correlation_id"])
+    assert "thread_id" not in payload
+    assert "options" not in payload
+    assert correlation_id == payload["correlation_id"]
+    assert response.headers["X-Correlation-ID"] == payload["correlation_id"]
+
+
+def test_submit_run_schema_validation_failure_returns_422():
+    client, fake = make_client()
+    with client:
+        empty_query = client.post("/v1/runs", json={"query": ""}, headers=AUTH)
+        bad_options = client.post("/v1/runs", json={"query": "q", "options": {"max_loops": 5}}, headers=AUTH)
+        extra_field = client.post("/v1/runs", json={"query": "q", "unexpected": True}, headers=AUTH)
+    assert empty_query.status_code == 422
+    assert bad_options.status_code == 422
+    assert extra_field.status_code == 422
+    assert fake.post_requests == []
+
+
+def test_submit_run_is_rate_limited():
+    client, _ = make_client(rate_limit=1)
+    with client:
+        first = client.post("/v1/runs", json={"query": "test query"}, headers=AUTH)
+        second = client.post("/v1/runs", json={"query": "test query"}, headers=AUTH)
+    assert first.status_code == 202
+    assert second.status_code == 429
+    assert "Retry-After" in second.headers
+
+
+def test_submit_run_upstream_errors_are_sanitized():
+    timeout_client, _ = make_client(FakeHarnessClient(error=HarnessClientTimeout("timeout")))
+    with timeout_client:
+        assert timeout_client.post("/v1/runs", json={"query": "q"}, headers=AUTH).status_code == 504
+
+    failing_client, _ = make_client(FakeHarnessClient(error=HarnessClientError("transport")))
+    with failing_client:
+        assert failing_client.post("/v1/runs", json={"query": "q"}, headers=AUTH).status_code == 502
+
+    class MalformedFake(FakeHarnessClient):
+        async def post_json(self, path, payload, *, correlation_id):
+            return httpx.Response(202, json={"status": "running"})
+
+    malformed_client, _ = make_client(MalformedFake())
+    with malformed_client:
+        assert malformed_client.post("/v1/runs", json={"query": "q"}, headers=AUTH).status_code == 502
+
+    class WrongStatusFake(FakeHarnessClient):
+        async def post_json(self, path, payload, *, correlation_id):
+            return httpx.Response(200, json=run_submit_result(correlation_id))
+
+    wrong_status_client, _ = make_client(WrongStatusFake())
+    with wrong_status_client:
+        assert wrong_status_client.post("/v1/runs", json={"query": "q"}, headers=AUTH).status_code == 502
+
+
+def test_submit_run_mismatched_correlation_is_rejected():
+    class MismatchFake(FakeHarnessClient):
+        async def post_json(self, path, payload, *, correlation_id):
+            return httpx.Response(202, json=run_submit_result("different-0001"))
+
+    client, _ = make_client(MismatchFake())
+    with client:
+        response = client.post("/v1/runs", json={"query": "q", "correlation_id": "corr-test-0001"}, headers=AUTH)
+    assert response.status_code == 502
+
+
+def test_run_status_validates_run_id_format_before_upstream():
+    client, fake = make_client()
+    with client:
+        invalid = client.get("/v1/runs/not-a-run-id", headers=AUTH)
+        injected = client.get("/v1/runs/123e4567e89b42d3a45642661417400z", headers=AUTH)
+        valid = client.get("/v1/runs/123e4567-e89b-42d3-a456-426614174000", headers=AUTH)
+    assert invalid.status_code == 422
+    assert injected.status_code == 422
+    assert valid.status_code == 200
+    assert len(fake.get_requests) == 1
+    path, correlation_id = fake.get_requests[0]
+    assert path == "/v1/agent/runs/123e4567-e89b-42d3-a456-426614174000"
+    uuid.UUID(correlation_id)
+
+
+def test_run_status_returns_full_status_response():
+    client, _ = make_client()
+    with client:
+        response = client.get("/v1/runs/123e4567-e89b-42d3-a456-426614174000", headers=AUTH)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["run_id"] == "123e4567-e89b-42d3-a456-426614174000"
+    assert body["result"]["loop_count"] == 1
+    assert body["result"]["evaluations"][0]["sufficient"] is True
+    assert body["step_trace"][0]["node"] == "success_node"
+    uuid.UUID(response.headers["X-Correlation-ID"])
+
+
+def test_run_status_upstream_errors_are_sanitized():
+    timeout_client, _ = make_client(FakeHarnessClient(error=HarnessClientTimeout("timeout")))
+    with timeout_client:
+        assert timeout_client.get("/v1/runs/123e4567-e89b-42d3-a456-426614174000", headers=AUTH).status_code == 504
+
+    failing_client, _ = make_client(FakeHarnessClient(error=HarnessClientError("transport")))
+    with failing_client:
+        assert failing_client.get("/v1/runs/123e4567-e89b-42d3-a456-426614174000", headers=AUTH).status_code == 502
+
+    class MalformedFake(FakeHarnessClient):
+        async def get_json(self, path, *, correlation_id):
+            return httpx.Response(200, json={"status": "ok"})
+
+    malformed_client, _ = make_client(MalformedFake())
+    with malformed_client:
+        assert malformed_client.get("/v1/runs/123e4567-e89b-42d3-a456-426614174000", headers=AUTH).status_code == 502
+
+    class NotFoundFake(FakeHarnessClient):
+        async def get_json(self, path, *, correlation_id):
+            return httpx.Response(404, json={"detail": "run not found"})
+
+    not_found_client, _ = make_client(NotFoundFake())
+    with not_found_client:
+        response = not_found_client.get("/v1/runs/123e4567-e89b-42d3-a456-426614174000", headers=AUTH)
+    assert response.status_code == 502
+    assert "run not found" not in response.text

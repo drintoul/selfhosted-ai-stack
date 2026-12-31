@@ -14,6 +14,7 @@ from harness.contracts.v1.inference import EmbeddingRequest, InferenceMessage, I
 from harness.logging import configure_logging
 from harness.persistence.audit import ensure_audit_schema
 from harness.persistence.postgres import open_postgres_checkpointer
+from harness.runs import RunRegistry, ensure_runs_schema
 
 
 
@@ -70,11 +71,19 @@ def create_app(settings: Settings, checkpointer_factory=open_postgres_checkpoint
         app.state.scraper_adapter = adapters.scraper
         app.state.browser_adapter = adapters.browser
         app.state.vector_adapter = adapters.vector
+        registry = None
+        if app.state.postgres_pool is not None:
+            await ensure_runs_schema(app.state.postgres_pool)
+            registry = RunRegistry(settings=settings, adapters=adapters, checkpointer=checkpointer_resources.saver, pool=app.state.postgres_pool)
+            app.state.run_registry = registry
+            await registry.recover_interrupted()
         warmup_task = asyncio.create_task(warmup_inference_models(adapters.inference))
         try:
             yield
         finally:
             warmup_task.cancel()
+            if registry is not None:
+                await registry.aclose()
             try:
                 await warmup_task
             except asyncio.CancelledError:
