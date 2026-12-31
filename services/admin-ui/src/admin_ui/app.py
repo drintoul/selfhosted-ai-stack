@@ -45,6 +45,19 @@ async def upstream_json(
     except GatewayClientError as exc:
         raise HTTPException(status_code=502, detail="gateway operation unavailable") from exc
     if response.status_code != expected_status:
+        if 400 <= response.status_code < 500:
+            detail = "gateway operation failed"
+            try:
+                upstream_detail = response.json().get("detail")
+                if isinstance(upstream_detail, str):
+                    detail = upstream_detail
+            except ValueError:
+                pass
+            headers = {}
+            retry_after = response.headers.get("retry-after")
+            if retry_after:
+                headers["Retry-After"] = retry_after
+            raise HTTPException(status_code=response.status_code, detail=detail, headers=headers or None)
         raise HTTPException(status_code=502, detail="gateway operation failed")
     try:
         return response.json()

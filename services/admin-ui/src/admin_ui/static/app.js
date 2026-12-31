@@ -13,7 +13,13 @@ async function api(path,options={}){
   const response=await fetch(path,{headers:{'Content-Type':'application/json'},...options});
   let body=null;
   try{body=await response.json()}catch{body={detail:'non-JSON response'}}
-  if(!response.ok) throw new Error(body.detail||`HTTP ${response.status}`);
+  if(!response.ok){
+    const error=new Error(body.detail||`HTTP ${response.status}`);
+    error.status=response.status;
+    const retryAfter=parseInt(response.headers.get('retry-after')||'',10);
+    if(Number.isFinite(retryAfter)) error.retryAfterSeconds=retryAfter;
+    throw error;
+  }
   return body;
 }
 function fields(form){
@@ -438,6 +444,13 @@ async function pollRunStatus(runId,operation,token,startedAt,failures){
     scheduleRunPoll(runId,operation,token,startedAt,0);
   }catch(error){
     if(token!==runPolling.token) return;
+    if(error.status===429){
+      const backoffMs=Math.max(RUN_POLL_INTERVAL_MS,(error.retryAfterSeconds||10)*1000);
+      operation.update('rate limited',`Gateway rate limit reached; pausing polling for ${Math.round(backoffMs/1000)} seconds before resuming. The run continues upstream regardless.`);
+      clearRunPollTimer();
+      runPolling.timer=setTimeout(()=>pollRunStatus(runId,operation,token,startedAt,failures),backoffMs);
+      return;
+    }
     const nextFailures=failures+1;
     if(nextFailures>=RUN_POLL_MAX_FAILURES){
       const message=`Polling failed ${nextFailures} consecutive times; giving up. Last error: ${error.message||error}`;

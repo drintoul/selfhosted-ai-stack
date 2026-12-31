@@ -160,6 +160,16 @@ def test_async_run_upstream_errors_are_sanitized():
     assert "secret status detail" not in response.text
 
 
+def test_upstream_429_is_passed_through_with_retry_after():
+    rate_limited = httpx.Response(429, json={"detail": "rate limit exceeded"}, headers={"Retry-After": "42"})
+    fake = FakeGatewayClient(responses={("GET", "/v1/runs/123e4567-e89b-42d3-a456-426614174000"): rate_limited})
+    with client_with(fake) as client:
+        response = client.get("/api/runs/123e4567-e89b-42d3-a456-426614174000")
+    assert response.status_code == 429
+    assert response.json() == {"detail": "rate limit exceeded"}
+    assert response.headers["Retry-After"] == "42"
+
+
 def test_rag_proxy_contracts():
     correlation = "corr-rag-admin-1"
     fake = FakeGatewayClient()

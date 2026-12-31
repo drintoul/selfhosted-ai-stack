@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     gateway_max_request_bytes: int
     gateway_rate_limit_requests: int
     gateway_rate_limit_window_seconds: int
+    gateway_read_rate_limit_requests: int
     gateway_harness_connect_timeout_ms: int
     gateway_harness_read_timeout_ms: int
     gateway_harness_write_timeout_ms: int
@@ -112,7 +113,7 @@ class Settings(BaseSettings):
             raise ValueError("GATEWAY_MAX_REQUEST_BYTES must be between 1024 and 65536")
         return value
 
-    @field_validator("gateway_rate_limit_requests")
+    @field_validator("gateway_rate_limit_requests", "gateway_read_rate_limit_requests")
     @classmethod
     def rate_limit_requests_must_be_bounded(cls, value: int) -> int:
         if not 1 <= value <= 1000:

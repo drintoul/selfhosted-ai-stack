@@ -35,13 +35,24 @@ _SAFE_PATH_THREAD_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$")
 _SAFE_PATH_RUN_ID = re.compile(r"^[0-9a-fA-F-]{32,36}$")
 
 
-def authorize_and_rate_limit(request: Request) -> None:
+def _authorize(request: Request) -> str:
     settings = request.app.state.settings
     token = authenticate_bearer(request.headers.get("authorization"), settings.gateway_api_key)
-    rate_key = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def authorize_and_rate_limit(request: Request) -> None:
+    rate_key = _authorize(request)
     allowed, retry_after = request.app.state.rate_limiter.check(rate_key)
     if not allowed:
         raise HTTPException(status_code=429, detail="rate limit exceeded", headers={"Retry-After": str(retry_after)})
+
+
+def authorize_and_read_rate_limit(request: Request) -> None:
+    rate_key = _authorize(request)
+    allowed, retry_after = request.app.state.read_rate_limiter.check(rate_key)
+    if not allowed:
+        raise HTTPException(status_code=429, detail="read rate limit exceeded", headers={"Retry-After": str(retry_after)})
 
 
 def payload_with_correlation(payload, request: Request) -> tuple[dict, str]:
@@ -163,7 +174,7 @@ async def submit_run(payload: RunSubmitRequest, request: Request) -> RunSubmitRe
 
 @router.get("/v1/runs/{run_id}", response_model=RunStatusResponse)
 async def run_status(run_id: str, request: Request) -> RunStatusResponse:
-    authorize_and_rate_limit(request)
+    authorize_and_read_rate_limit(request)
     if not _SAFE_PATH_RUN_ID.fullmatch(run_id):
         raise HTTPException(status_code=422, detail="run ID format is invalid")
     correlation_id = str(uuid.uuid4())
@@ -194,7 +205,7 @@ async def rag_delete(payload: RagDeleteRequest, request: Request) -> RagDeleteRe
 
 @router.get("/v1/rag/status", response_model=RagStatusResponse)
 async def rag_status(request: Request) -> RagStatusResponse:
-    authorize_and_rate_limit(request)
+    authorize_and_read_rate_limit(request)
     correlation_id = str(uuid.uuid4())
     request.state.correlation_id = correlation_id
     return await get_upstream_json(request, "/v1/rag/status", correlation_id, RagStatusResponse)
@@ -202,7 +213,7 @@ async def rag_status(request: Request) -> RagStatusResponse:
 
 @router.get("/v1/agent/checkpoints/{thread_id}", response_model=CheckpointAuditResponse)
 async def checkpoint_audit(thread_id: str, request: Request) -> CheckpointAuditResponse:
-    authorize_and_rate_limit(request)
+    authorize_and_read_rate_limit(request)
     if not _SAFE_PATH_THREAD_ID.fullmatch(thread_id):
         raise HTTPException(status_code=422, detail="thread ID format is invalid")
     correlation_id = str(uuid.uuid4())
@@ -218,7 +229,7 @@ async def audit_events(
     thread_id: str | None = Query(default=None, min_length=8, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$"),
     correlation_id: str | None = Query(default=None, min_length=1, max_length=128),
 ) -> AuditEventsResponse:
-    authorize_and_rate_limit(request)
+    authorize_and_read_rate_limit(request)
     correlation = str(uuid.uuid4())
     request.state.correlation_id = correlation
     raw_params = {"limit": limit, "event_type": event_type, "thread_id": thread_id, "correlation_id": correlation_id}

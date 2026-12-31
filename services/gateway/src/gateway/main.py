@@ -42,6 +42,10 @@ def create_app(settings: Settings, harness_client_factory=build_harness_client) 
             limit=settings.gateway_rate_limit_requests,
             window_seconds=settings.gateway_rate_limit_window_seconds,
         )
+        app.state.read_rate_limiter = InMemoryRateLimiter(
+            limit=settings.gateway_read_rate_limit_requests,
+            window_seconds=settings.gateway_rate_limit_window_seconds,
+        )
         try:
             yield
         finally:

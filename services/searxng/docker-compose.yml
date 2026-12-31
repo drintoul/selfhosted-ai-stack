@@ -4,6 +4,13 @@ services:
     container_name: ${SEARXNG_CONTAINER_NAME:?Set SEARXNG_CONTAINER_NAME in .env}
     restart: unless-stopped
     init: true
+    # Renders a container-local copy of settings.yml with the Brave API key
+    # substituted (key never lands in the repo-mounted file), then hands off
+    # to the stock entrypoint.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'sed "s|__BRAVE_API_KEY__|$${SEARXNG_BRAVE_API_KEY}|g" /etc/searxng/settings.yml > /tmp/settings.rendered.yml && export SEARXNG_SETTINGS_PATH=/tmp/settings.rendered.yml && exec /usr/local/searxng/entrypoint.sh'
     read_only: true
     user: ${SEARXNG_RUN_USER:?Set SEARXNG_RUN_USER in .env}
     cpus: ${SEARXNG_CPUS:?Set SEARXNG_CPUS in .env}
@@ -18,6 +25,8 @@ services:
     environment:
       SEARXNG_SECRET: ${SEARXNG_SECRET:?Set SEARXNG_SECRET in .env}
       SEARXNG_PORT: ${SEARXNG_INTERNAL_PORT:?Set SEARXNG_INTERNAL_PORT in .env}
+      SEARXNG_CONTACT_URL: ${SEARXNG_CONTACT_URL:?Set SEARXNG_CONTACT_URL in .env}
+      SEARXNG_BRAVE_API_KEY: ${SEARXNG_BRAVE_API_KEY:-}
     volumes:
       - type: bind
         source: ${SEARXNG_SETTINGS_FILE:?Set SEARXNG_SETTINGS_FILE in .env}

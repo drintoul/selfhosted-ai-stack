@@ -1,0 +1,388 @@
+{
+ "01": {
+  "correlation_id": "eval-after-01",
+  "run_id": "58956977-b979-4a34-91a7-656118c2b937",
+  "elapsed_ms": 60598,
+  "query": "Compare PortMiami and Port Everglades (Fort Lauderdale) for cruise operations in FY2026: which port handled more total passengers, which one lists Princess Cruises in its active season lineup, and what major terminal or ship-capacity upgrades were announced for each?",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 12,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "Port Everglades FY2026 passenger count",
+    "followup_queries": [
+     "Port Everglades cruise passenger numbers fiscal year 2026 official report",
+     "Port Everglades 2026 annual cruise statistics Miami-Dade County",
+     "Cruise passenger totals Port Everglades FY2026 final data release"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "Port Everglades FY2026 passenger total",
+    "followup_queries": [
+     "Port Everglades 2026 fiscal year cruise passenger count official Miami-Dade County report",
+     "Port Everglades annual cruise statistics FY2026 final data release port authority",
+     "Cruise passenger numbers Port Everglades fiscal year 2026 confirmed total"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- PortMiami handled 10,533,854 cruise passengers in FY2026 [Source 1].\n- Port Everglades handled 5,383,972 total cruise passengers in FY2026 [Source 2].\n- Princess Cruises is listed as one of the cruise lines operating from Port Everglades in FY2026 [Source 5].\n- Port Everglades lists Princess Cruises in its active season lineup [Source 5].\n- PortMiami has announced the opening of a new Cruise Terminal AA, which will be the largest cruise terminal in the world [Source 5].\n- PortMiami has announced construction on a new Cruise Terminal G for Royal Caribbean International, set to begin in summer 2025 [Source 5].\n- No major terminal or ship-capacity upgrades were announced for Port Everglades in the provided sources.\n\nAnswer:\n- PortMiami handled more total passengers in FY2026 (10,533,854) compared to Port Everglades (5,383,972).\n- Princess Cruises is listed in Port Everglades' active season lineup [Source 5].\n- PortMiami announced the opening of Cruise Terminal AA (largest in the world) and construction of Cruise Terminal G for Royal Caribbean International [Source 5]. No major terminal or ship-capacity upgrades were announced for Port Everglades in the provided sources.",
+  "errors": [],
+  "source_documents": [
+   {
+    "url": "https://www.cruisesfrog.com/news/portmiami-record-10-5-million-cruise-passengers-fiscal-2026-october-record",
+    "adapter": "scrape",
+    "chars": 5466
+   },
+   {
+    "url": "https://www.porteverglades.net/about-us/statistics/cruise-statistics/",
+    "adapter": "scrape",
+    "chars": 2794
+   },
+   {
+    "url": "https://www.princess.com/cruise-destinations/departure-ports/cruises-from-miami",
+    "adapter": "scrape",
+    "chars": 434
+   },
+   {
+    "url": "https://www.seatrade-cruise.com/ports-destinations/port-everglades-achieves-record-5-38m-passenger-moves",
+    "adapter": "scrape",
+    "chars": 2640
+   },
+   {
+    "url": "https://www.cbsnews.com/miami/news/portmiami-port-everglades-set-yearly-records-cruise-passengers/",
+    "adapter": "scrape",
+    "chars": 2452
+   },
+   {
+    "url": "https://www.porteverglades.net/about-us/statistics/cargo-statistics/",
+    "adapter": "scrape",
+    "chars": 2426
+   },
+   {
+    "url": "https://www.seatrade-cruise.com/ports-destinations/portmiami-hits-new-high-with-10-5m-cruise-passenger-moves-in-2026",
+    "adapter": "scrape",
+    "chars": 2753
+   },
+   {
+    "url": "https://www.porteverglades.net/about-us/statistics/",
+    "adapter": "scrape",
+    "chars": 2453
+   },
+   {
+    "url": "https://travel.yahoo.com/cruises/articles/worlds-largest-cruise-port-isnt-104100075.html",
+    "adapter": "scrape",
+    "chars": 2453
+   }
+  ],
+  "rag_hits": [
+   {
+    "id": "e1193dbe-ef3c-5581-9155-30658d325c5a",
+    "score": 0.4511493,
+    "metadata": {
+     "metadata": {
+      "topic": "checkpointing",
+      "source": "phase2-verification"
+     }
+    }
+   }
+  ],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "02": {
+  "correlation_id": "eval-after-02",
+  "run_id": "0d9b7099-6b24-4f58-be18-21dd22a5e69e",
+  "elapsed_ms": 15182,
+  "query": "Which cruise lines homeport ships in both Vancouver (Canada Place) and Seattle for Alaska itineraries, and how do the Jones Act / PVSA rules affect closed-loop versus one-way sailings between those two ports?",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 12,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "specific cruise lines operating from both Vancouver and Seattle",
+    "followup_queries": [
+     "Which major cruise lines operate Alaska itineraries from both Vancouver Canada Place and Seattle ports?",
+     "List of cruise lines with homeporting in both Vancouver and Seattle for Alaska voyages",
+     "Cruise lines offering round-trip and one-way Alaska sailings from Vancouver and Seattle ports"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "specific cruise lines operating from both ports",
+    "followup_queries": [
+     "Which cruise lines operate Alaska itineraries from both Vancouver Canada Place and Seattle in the same season?",
+     "List of cruise lines with homeporting in Vancouver and Seattle for Alaska voyages in 2024",
+     "Confirmed Alaska cruise itineraries departing from both Vancouver and Seattle ports in 2024 with ship names"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- Source 1 states that Princess, Celebrity, Holland America, Royal Caribbean, and Norwegian all base ships in Vancouver Canada Place during Alaska season [Source 1].\n- Source 1 also notes that these same cruise lines operate Alaska itineraries from Seattle, as Seattle is described as the US alternative port for Alaska, 2.5 hours south of Vancouver [Source 1].\n- Source 4 confirms that Holland America Line operates Alaska cruises from both Vancouver and Seattle [Source 4].\n- Source 2 explains that the Passenger Vessel Services Act (PVSA) applies to itineraries that start and end in U.S. ports. For closed-loop sailings (same U.S. port start and end), a foreign port call is required. For one-way sailings between U.S. ports, a \"distant foreign port\" (outside North America, Central America, Bermuda, or the West Indies) must be visited [Source 2].\n- Source 3 confirms that the PVSA requires foreign-flagged ships to call at a foreign port when sailing between U.S. ports, and that \"distant foreign port\" excludes North America and Central America, but includes South America [Source 3].\n- Source 2 clarifies that CBP (U.S. Customs and Border Protection) considers the entire journey of a passenger, not individual segments, so back-to-back sailings between U.S. ports may be treated as a single journey, violating PVSA if no distant foreign port is visited [Source 2].\n\nAnswer:\nCruise lines that homeport ships in both Vancouver (Canada Place) and Seattle for Alaska itineraries include Princess, Celebrity, Holland America, Royal Caribbean, and Norwegian [Source 1]. These lines operate from both ports during the Alaska season [Source 4].\n\nRegarding the Jones Act / PVSA rules:\n- Closed-loop sailings (same U.S. port start and end) are allowed if the ship visits any foreign country, which is typically satisfied by Alaska itineraries [Source 2].\n- One-way sailings between Seattle (U.S.) and Vancouver (Canada) are not permitted under the PVSA because Canada is not considered a \"distant foreign port\" (it is within North America), and the journey starts and ends in U.S. ports [Source 2][Source 3]. Even if the ship sails from Seattle to Vancouver and then to Honolulu, the entire journey is treated as a single trip by CBP, and since Canada is not a distant foreign port, this violates the PVSA [Source 2].",
+  "errors": [
+   {
+    "node": "extract_node",
+    "message": "source 2: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 2: browser returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: browser returned page status 403",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [
+   {
+    "url": "https://www.allaboard.ca/cruises/vancouver",
+    "adapter": "scrape",
+    "chars": 5829
+   },
+   {
+    "url": "https://www.royalcaribbeanblog.com/boards/index.php?/topic/34190-pvsa-impact-on-b2b2b/",
+    "adapter": "scrape",
+    "chars": 4881
+   },
+   {
+    "url": "https://thepointsguy.com/cruise/what-is-the-jones-act-for-cruise-ships",
+    "adapter": "scrape",
+    "chars": 4853
+   },
+   {
+    "url": "https://www.hollandamerica.com/en/us/cruise-destinations/alaska-cruises/departure-ports/cruises-from-vancouver",
+    "adapter": "scrape",
+    "chars": 2197
+   },
+   {
+    "url": "https://www.alaska.org/advice/alaska-cruise-routes",
+    "adapter": "scrape",
+    "chars": 2666
+   },
+   {
+    "url": "https://eatsleepcruise.com/complete-guide-to-alaska-cruises-from-vancouver/",
+    "adapter": "scrape",
+    "chars": 2453
+   },
+   {
+    "url": "https://fanvancouver.com/vancouver/cruise-deals/alaska/",
+    "adapter": "scrape",
+    "chars": 2453
+   }
+  ],
+  "rag_hits": [],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "03": {
+  "correlation_id": "eval-after-03",
+  "run_id": "922b6056-7d02-49dc-9d05-697ee3355e40",
+  "elapsed_ms": 20228,
+  "query": "Compare Qdrant, pgvector, and Milvus for a single-node self-hosted RAG stack running on 24 GB VRAM alongside Ollama: compare memory overhead, metadata filtering performance, and backup/restore ergonomics, and recommend which to pick when deterministic SHA-256 deduplication is required.",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 12,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "memory overhead comparison",
+    "followup_queries": [
+     "Qdrant vs pgvector vs Milvus memory usage 24GB VRAM single-node Ollama quantized models",
+     "pgvector metadata filtering performance vs Qdrant vs Milvus with 4096-dim vectors 24GB VRAM",
+     "Milvus backup restore latency and durability comparison with Qdrant and pgvector on single-node GPU"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "detailed memory overhead comparison",
+    "followup_queries": [
+     "Qdrant vs pgvector vs Milvus memory usage 24GB VRAM single-node with 4096-dim vectors quantized models",
+     "pgvector metadata filtering performance with 4096-dim vectors on single-node GPU 24GB VRAM",
+     "Milvus backup restore latency and durability comparison with Qdrant and pgvector on single-node GPU 24GB VRAM"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- Source 1 states that Qdrant uses a default `MEMORY` storage engine that keeps vectors in RAM for sub-millisecond lookup, implying low memory overhead for vector storage when sufficient RAM is available [Source 1].\n- Source 2 claims that pgvector runs within PostgreSQL, enabling ACID compliance and supporting both SQL metadata and vector data in a single instance, which suggests efficient metadata filtering via standard SQL queries [Source 2].\n- Source 3 mentions that Milvus supports backup and restore via tools like Clonezilla and Deep Freeze, but provides no details on latency, durability, or ease of use for single-node setups [Source 3].\n- Source 4 notes that Qdrant, pgvector, and Milvus are all viable options for self-hosted RAG, but does not compare memory overhead, metadata filtering, or backup/restore ergonomics [Source 4].\n- No source provides explicit data on memory overhead for pgvector or Milvus under 24 GB VRAM with Ollama, nor does any source quantify metadata filtering performance or backup/restore latency/durability for any of the three systems.\n- The local knowledge base contains no relevant information about memory overhead, metadata filtering, backup/restore ergonomics, or SHA-256 deduplication for any of the three systems [KB 1, KB 2].\n\nAnswer: The comparison cannot be determined due to insufficient explicit quantitative evidence across all three criteria (memory overhead, metadata filtering performance, backup/restore ergonomics) for Qdrant, pgvector, and Milvus under the specified conditions. No source provides enough detail to assess SHA-256 deduplication support or performance, and the local knowledge base does not cover these aspects.",
+  "errors": [
+   {
+    "node": "extract_node",
+    "message": "source 2: scrape failed: firecrawl returned HTTP 502",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 2: browser failed: playwright returned HTTP 500",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 2: scrape reported that JavaScript rendering is required",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [
+   {
+    "url": "https://www.trenstudio.com/blog/how-to-build-a-local-rag-pipeline-with-ollama-and-qdrant/",
+    "adapter": "scrape",
+    "chars": 4819
+   },
+   {
+    "url": "https://plus8soft.com/blog/building-a-local-rag-system/",
+    "adapter": "scrape",
+    "chars": 4880
+   },
+   {
+    "url": "https://laptopone.vn/blogs/dich-vu/quan-ca-phe-co-may-tinh/",
+    "adapter": "scrape",
+    "chars": 4880
+   },
+   {
+    "url": "https://helixstax.com/resources/top-self-hosted-ai-tools-for-business/",
+    "adapter": "scrape",
+    "chars": 3000
+   },
+   {
+    "url": "https://www.buildmvpfast.com/alternatives/qdrant",
+    "adapter": "browser",
+    "chars": 2453
+   },
+   {
+    "url": "https://gigagpu.com/rtx-4090-24gb-for-hermes-3-8b/",
+    "adapter": "scrape",
+    "chars": 2426
+   },
+   {
+    "url": "https://github.com/uptonking/note4yaoo/blob/main/lib-ai-app-community-model-toolchain.md",
+    "adapter": "browser",
+    "chars": 2071
+   },
+   {
+    "url": "https://www.openagi.news/tco/",
+    "adapter": "scrape",
+    "chars": 2452
+   }
+  ],
+  "rag_hits": [
+   {
+    "id": "11fe57c5-cdf3-5c65-8637-3238123ef707",
+    "score": 0.6446061,
+    "metadata": {
+     "metadata": {
+      "topic": "vectors",
+      "source": "phase2-verification"
+     }
+    }
+   },
+   {
+    "id": "e1193dbe-ef3c-5581-9155-30658d325c5a",
+    "score": 0.48145378,
+    "metadata": {
+     "metadata": {
+      "topic": "checkpointing",
+      "source": "phase2-verification"
+     }
+    }
+   }
+  ],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "04": {
+  "correlation_id": "eval-after-04",
+  "submit_error": "HTTP Error 502: Bad Gateway"
+ },
+ "05": {
+  "correlation_id": "eval-after-05",
+  "submit_error": "HTTP Error 502: Bad Gateway"
+ },
+ "06": {
+  "correlation_id": "eval-after-06",
+  "submit_error": "HTTP Error 502: Bad Gateway"
+ }
+}

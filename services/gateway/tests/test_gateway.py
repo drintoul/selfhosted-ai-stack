@@ -25,6 +25,7 @@ def make_settings(*, rate_limit=10, max_request_bytes=16384) -> Settings:
         gateway_max_request_bytes=max_request_bytes,
         gateway_rate_limit_requests=rate_limit,
         gateway_rate_limit_window_seconds=60,
+        gateway_read_rate_limit_requests=120,
         gateway_harness_connect_timeout_ms=2000,
         gateway_harness_read_timeout_ms=180000,
         gateway_harness_write_timeout_ms=10000,
@@ -532,6 +533,18 @@ def test_submit_run_is_rate_limited():
     assert first.status_code == 202
     assert second.status_code == 429
     assert "Retry-After" in second.headers
+
+
+def test_read_endpoints_use_separate_rate_limit_bucket():
+    client, fake = make_client(rate_limit=1)
+    with client:
+        first = client.post("/v1/runs", json={"query": "test query"}, headers=AUTH)
+        second = client.post("/v1/runs", json={"query": "test query"}, headers=AUTH)
+        assert first.status_code == 202
+        assert second.status_code == 429
+        for _ in range(5):
+            read_response = client.get("/v1/runs/01234567-89ab-cdef-0123-456789abcdef", headers=AUTH)
+            assert read_response.status_code != 429
 
 
 def test_submit_run_upstream_errors_are_sanitized():

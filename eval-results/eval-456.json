@@ -1,0 +1,387 @@
+{
+ "04": {
+  "correlation_id": "eval-456-04",
+  "run_id": "8faeecaa-9174-42bd-aaca-afc0e7d0726f",
+  "elapsed_ms": 15209,
+  "query": "Using our indexed harness_documents knowledge base, explain how PostgreSQL and Qdrant split responsibilities in this stack\u2014and flag explicitly if any part of the answer is missing from the local documents.",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 12,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "specific responsibility split details",
+    "followup_queries": [
+     "PostgreSQL and Qdrant combined architecture for vector search: what each handles in metadata vs vectors",
+     "How do PostgreSQL and Qdrant differ in managing vector embeddings and structured data in a unified system?",
+     "Detailed comparison of PostgreSQL (pgvector) and Qdrant: roles in storage, indexing, filtering, and scalability"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "specific responsibility split in unified stack",
+    "followup_queries": [
+     "PostgreSQL and Qdrant combined architecture: detailed role breakdown for metadata, vectors, indexing, and filtering",
+     "How does pgvector handle metadata vs Qdrant's payload filtering in a hybrid vector database system?",
+     "In a unified PostgreSQL + Qdrant stack, what exact responsibilities are delegated to each system for storage, search, and filtering?"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- [KB 1] PostgreSQL stores durable LangGraph checkpoints for the harness, indicating its role in storing structured, persistent application state.\n- [KB 2] Qdrant stores embeddings and supports semantic vector search, indicating its role in handling vector data and similarity search.\n- Source 4 states that dedicated vector stores like Qdrant offer efficient metadata filtering and native hybrid search, which pgvector lacks at scale.\n- Source 6 notes that pgvector excels in complex filtering and joins via SQL, while Qdrant is preferred for scalability and lower latency in larger datasets.\n- Source 1 confirms pgvector integrates vector search into PostgreSQL, enabling transactional consistency and SQL-based filtering.\n- Source 4 highlights that Qdrant enables pre-filtering on metadata before similarity computation, reducing wasted work.\n- Source 5 notes that PostgreSQL with pgvector unifies structured data and embeddings, while Qdrant is purpose-built for high-dimensional vector data and scalability.\n\nAnswer:\nIn the stack, PostgreSQL is responsible for storing structured data, metadata, and application state (e.g., LangGraph checkpoints [KB 1]), and supports transactional consistency and SQL-based filtering and joins. Qdrant is responsible for storing vector embeddings and performing semantic vector search using optimized indexing (e.g., HNSW) for high-dimensional data [KB 2]. Qdrant excels in metadata filtering before similarity search and scales efficiently beyond 1M vectors, while PostgreSQL is better suited for smaller datasets with complex relational queries and transactional integrity. The split reflects PostgreSQL handling structured data and consistency, and Qdrant handling vector-specific operations and scalability.\n\nThe local knowledge base does not cover the full architectural roles of metadata filtering, indexing types (e.g., HNSW), or scalability trade-offs in detail. While [KB 1] and [KB 2] confirm basic responsibilities, the detailed breakdown of filtering, indexing, and scalability is missing from the local documents and is derived from external sources.",
+  "errors": [
+   {
+    "node": "extract_node",
+    "message": "source 2: scrape reported that JavaScript rendering is required",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [
+   {
+    "url": "https://encore.dev/articles/best-vector-databases",
+    "adapter": "scrape",
+    "chars": 5829
+   },
+   {
+    "url": "https://www.reddit.com/r/vectordatabase/comments/1akdo27/metadata_in_vector_vs_relational_databases/",
+    "adapter": "browser",
+    "chars": 143
+   },
+   {
+    "url": "https://qdrant.tech/documentation/overview/vector-search/",
+    "adapter": "scrape",
+    "chars": 4684
+   },
+   {
+    "url": "https://qdrant.tech/blog/pgvector-tradeoffs/",
+    "adapter": "scrape",
+    "chars": 2453
+   },
+   {
+    "url": "https://dev.to/simplr_sh/vector-databases-vs-postgresql-with-pgvector-for-rag-setups-1lg2",
+    "adapter": "scrape",
+    "chars": 2453
+   },
+   {
+    "url": "https://dev.to/linou518/choosing-the-foundation-for-your-rag-system-pgvector-vs-qdrant-vs-milvus-2026-4i5o",
+    "adapter": "scrape",
+    "chars": 2453
+   },
+   {
+    "url": "https://chat2db.ai/resources/blog/chroma-vs-qdrant-vs-pgvector",
+    "adapter": "scrape",
+    "chars": 2426
+   },
+   {
+    "url": "https://www.linkedin.com/pulse/qdrant-vs-pgvector-how-filter-selectivity-changes-val-ara%C3%BAjo-barbosa-r7pcf",
+    "adapter": "scrape",
+    "chars": 2452
+   },
+   {
+    "url": "https://arxiv.org/pdf/2609.13577",
+    "adapter": "scrape",
+    "chars": 2453
+   }
+  ],
+  "rag_hits": [
+   {
+    "id": "e1193dbe-ef3c-5581-9155-30658d325c5a",
+    "score": 0.70186514,
+    "metadata": {
+     "metadata": {
+      "topic": "checkpointing",
+      "source": "phase2-verification"
+     }
+    }
+   },
+   {
+    "id": "11fe57c5-cdf3-5c65-8637-3238123ef707",
+    "score": 0.6606296,
+    "metadata": {
+     "metadata": {
+      "topic": "vectors",
+      "source": "phase2-verification"
+     }
+    }
+   }
+  ],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "05": {
+  "correlation_id": "eval-456-05",
+  "run_id": "d6687ad8-3833-4be2-90d5-41d56f90ebdc",
+  "elapsed_ms": 20228,
+  "query": "Summarize the current British Columbia FOIPPA compliance requirements for storing personal information in cloud-hosted versus self-hosted AI tools, and identify the three highest-risk controls an architect should implement first.",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 12,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "specific compliance controls for AI tools",
+    "followup_queries": [
+     "BC FOIPPA data residency requirements for AI cloud services 2024",
+     "highest-risk data protection controls for AI tools under BC FIPPA",
+     "BC Privacy Commissioner guidance on AI data storage and processing compliance"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "specific compliance requirements for AI tools",
+    "followup_queries": [
+     "BC FOIPPA guidelines for AI data processing in cloud vs on-premise environments 2024",
+     "BC Privacy Commissioner AI tool data storage risk controls FIPPA compliance",
+     "FIPPA Section 33.1(1)(p) application to generative AI cloud services in public sector"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- BC\u2019s FOIPPA previously required personal information to be stored and accessed in Canada, but Section 30.1 (which mandated data localization) was repealed on 25 November 2021 by Bill 22 [Source 3].\n- Under current FOIPPA, storing sensitive personal information outside Canada requires a Privacy Impact Assessment (PIA) under section 69(5.3), including an assessment under section 33.1 [Source 3].\n- Section 33.1(1)(p), (p.1), and (p.2) permit processing personal information outside Canada only if it is not intentionally accessed by an individual, is temporary, and limited to the minimum necessary time; metadata may be stored outside Canada [Source 1].\n- The B.C. Privacy Commissioner has expressed concern that the amendments to FIPPA are broader than necessary and may undermine privacy protections [Source 1].\n- For cloud-hosted AI tools, data residency is no longer a strict prohibition, but organizations must conduct a PIA and assess risks related to foreign access (e.g., under the USA PATRIOT Act or CLOUD Act) [Source 2, Source 4].\n- For self-hosted AI tools, data remains within Canadian jurisdiction by default, but the same PIA and risk assessment requirements apply if data is processed or stored outside Canada [Source 2].\n- UBC\u2019s PIA guidelines require that all AI tools processing personal information undergo a PIA, with specific attention to data storage, access, and disclosure risks [Source 5].\n- The three highest-risk controls identified in UBC\u2019s PIA guidance and related sources are: (1) ensuring data is not intentionally accessed outside Canada, (2) implementing strong access controls and encryption, and (3) conducting a formal PIA before deployment [Source 5, Source 3].\n\nAnswer:\nBritish Columbia\u2019s FOIPPA no longer prohibits storing personal information outside Canada due to the repeal of Section 30.1 in 2021. However, storing sensitive personal information outside Canada requires a Privacy Impact Assessment (PIA) under section 69(5.3), including an assessment under section 33.1. This section permits temporary, limited processing outside Canada only if data is not intentionally accessed by individuals and metadata may be stored abroad. Cloud-hosted AI tools must undergo a PIA and assess risks related to foreign access laws (e.g., USA PATRIOT Act, CLOUD Act). Self-hosted AI tools are not inherently compliant; they must still meet FOIPPA requirements, including a PIA if data is processed outside Canada. The three highest-risk controls an architect should implement first are: (1) ensure data is not intentionally accessed outside Canada, (2) implement strong access controls and encryption, and (3) conduct a formal PIA before deployment. [Source 1, Source 2, Source 3, Source 5]",
+  "errors": [
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: browser returned page status 403",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [
+   {
+    "url": "https://cba.org/sections/privacy-and-access/member-articles/important-changes-made-to-b-c-s-fippa-to-facilitate-cloud-computing/",
+    "adapter": "scrape",
+    "chars": 2486
+   },
+   {
+    "url": "https://securitcomply.com/blog/canadian-data-residency-requirements-guide",
+    "adapter": "scrape",
+    "chars": 4853
+   },
+   {
+    "url": "https://spencermorleyconsulting.ca/municipal/bc/",
+    "adapter": "scrape",
+    "chars": 4881
+   },
+   {
+    "url": "https://privycdp.org/regulation/data-residency-requirements-by-country",
+    "adapter": "scrape",
+    "chars": 2452
+   },
+   {
+    "url": "https://privacymatters.ubc.ca/sites/default/files/2026-06/UBC-PIA-Reviewed-GenAI-Tools-2026-06-25.pdf",
+    "adapter": "scrape",
+    "chars": 2426
+   },
+   {
+    "url": "https://www.oipc.bc.ca/documents/guidance-documents/3082",
+    "adapter": "scrape",
+    "chars": 2515
+   },
+   {
+    "url": "https://getalpha.ca/foippa-data-sovereignty-and-copilot/",
+    "adapter": "scrape",
+    "chars": 2452
+   },
+   {
+    "url": "https://privacymatters.ubc.ca/sites/default/files/2025-10/PIA_Reviewed_AI_2025-09.pdf",
+    "adapter": "scrape",
+    "chars": 2426
+   }
+  ],
+  "rag_hits": [
+   {
+    "id": "e1193dbe-ef3c-5581-9155-30658d325c5a",
+    "score": 0.5331882,
+    "metadata": {
+     "metadata": {
+      "topic": "checkpointing",
+      "source": "phase2-verification"
+     }
+    }
+   },
+   {
+    "id": "11fe57c5-cdf3-5c65-8637-3238123ef707",
+    "score": 0.46737355,
+    "metadata": {
+     "metadata": {
+      "topic": "vectors",
+      "source": "phase2-verification"
+     }
+    }
+   }
+  ],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "06": {
+  "correlation_id": "eval-456-06",
+  "run_id": "d91999f4-8d36-4038-a58a-dbddf0239976",
+  "elapsed_ms": 35355,
+  "query": "Is it true that Port Everglades handled more total cruise passengers than PortMiami in FY2026 because it is the world's busiest cruise port? Cite specific FY2026 numbers for both ports.",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 12,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "PortMiami FY2026 passenger count",
+    "followup_queries": [
+     "PortMiami cruise passenger numbers FY2026 official report",
+     "PortMiami 2026 fiscal year cruise statistics release",
+     "Miami port cruise passenger volume FY2026 data source"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "PortMiami FY2026 passenger number",
+    "followup_queries": [
+     "PortMiami official FY2026 cruise passenger count report",
+     "Miami Port annual cruise statistics 2026 release",
+     "PortMiami 2026 fiscal year passenger volume data source government report"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- Port Everglades FY2026 total cruise passengers: 5,383,972 (preliminary results) [Source 1]\n- PortMiami FY2026 total cruise passengers: 10,533,854 [Source 2]\n- PortMiami is described as the \"world's busiest cruise port\" after surpassing 10 million passengers in FY2026 [Source 4]\n- Port Everglades is not described as the world's busiest cruise port in FY2026 [Source 3]\n\nAnswer: No, it is not true that Port Everglades handled more total cruise passengers than PortMiami in FY2026. PortMiami handled 10,533,854 cruise passengers, while Port Everglades handled 5,383,972, according to the provided data. PortMiami is recognized as the world's busiest cruise port in FY2026 due to its higher passenger volume.",
+  "errors": [
+   {
+    "node": "extract_node",
+    "message": "source 2: scrape returned page status 429",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape returned page status 403",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [
+   {
+    "url": "https://www.porteverglades.net/about-us/statistics/cruise-statistics/",
+    "adapter": "scrape",
+    "chars": 2794
+   },
+   {
+    "url": "https://dataportuaria.com/en/internacional/cruises/portmiami-tops-10-million-cruise-passengers-for-first-time-in-fy-2026-d8a67a",
+    "adapter": "browser",
+    "chars": 5188
+   },
+   {
+    "url": "https://www.porteverglades.net/articles/post/port-everglades-celebrates-2026-cruise-season/",
+    "adapter": "scrape",
+    "chars": 5090
+   },
+   {
+    "url": "https://www.seatrade-cruise.com/ports-destinations/portmiami-hits-new-high-with-10-5m-cruise-passenger-moves-in-2026",
+    "adapter": "scrape",
+    "chars": 2426
+   },
+   {
+    "url": "https://travel.yahoo.com/cruises/articles/portmiami-smashes-cruise-record-heres-215456267.html",
+    "adapter": "scrape",
+    "chars": 2452
+   },
+   {
+    "url": "https://www.miamidade.gov/portmiami/home.page",
+    "adapter": "browser",
+    "chars": 2453
+   },
+   {
+    "url": "https://maritime-executive.com/article/portmiami-reaches-10m-cruise-passengers-to-reclaim-world-s-largest-title",
+    "adapter": "scrape",
+    "chars": 2426
+   },
+   {
+    "url": "https://www.thefloridapress.com/news/florida-ports-power-the-cruise-industry-to-a-record-2026",
+    "adapter": "scrape",
+    "chars": 2961
+   },
+   {
+    "url": "https://www.miamidade.gov/global/release.page?Mduid_release=rel1789997243570875",
+    "adapter": "browser",
+    "chars": 2453
+   }
+  ],
+  "rag_hits": [],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ }
+}

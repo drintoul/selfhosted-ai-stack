@@ -18,3 +18,37 @@ server:
   public_instance: false
   image_proxy: false
   method: "GET"
+
+engines:
+  # Diversified general-web backends: the default set leaves only duckduckgo
+  # and google cse, which both suspend under light use. These additions keep
+  # web retrieval working when any one backend is CAPTCHA/rate-limited.
+  # NOTE: mojeek/startpage are inactive upstream (proof-of-work CAPTCHAs) and
+  # ecosia's engine module was removed in this SearXNG version — do not re-add.
+  - name: bing
+    disabled: false
+  - name: brave
+    disabled: false
+  - name: qwant
+    disabled: false
+  # swisscows is absent from the upstream defaults, so it needs a full spec.
+  - name: swisscows
+    engine: swisscows
+    # 'sc' collides with soundcloud's shortcut (fatal at startup); use swc
+    shortcut: swc
+    # upstream default is disabled+inactive; both must be explicitly overridden
+    disabled: false
+    inactive: false
+    # module ships results_per_page=50 but validates max 20 for web — pin explicitly
+    results_per_page: 20
+    categories: [general, web]
+  # Brave Search API (keyed, reliable). The api_key token is substituted at
+  # container start from the SEARXNG_BRAVE_API_KEY environment variable — the
+  # real key lives only in services/searxng/.env, never in this file.
+  # With no key configured the engine fails registration cleanly and stays inert.
+  - name: braveapi
+    engine: braveapi
+    shortcut: bra
+    inactive: false
+    api_key: "__BRAVE_API_KEY__"
+    categories: [general, web]
