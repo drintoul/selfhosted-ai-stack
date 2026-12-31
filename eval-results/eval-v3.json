@@ -1,0 +1,1154 @@
+{
+ "01": {
+  "correlation_id": "eval-v3-01",
+  "run_id": "2da03190-f3ce-4ac0-b4bd-0a443b0e7345",
+  "elapsed_ms": 10193,
+  "query": "Compare PortMiami and Port Everglades (Fort Lauderdale) for cruise operations in FY2026: which port handled more total passengers, which one lists Princess Cruises in its active season lineup, and what major terminal or ship-capacity upgrades were announced for each?",
+  "status": "ok",
+  "loop_count": 0,
+  "steps_used": 6,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_sufficient"
+   }
+  ],
+  "synthesis": "Evidence:\n- PortMiami handled 10,533,854 cruise passengers in FY2026 [Source 1].\n- Port Everglades handled more than 5.38 million cruise guests in FY2026 [Source 2].\n- Source 3 indicates Princess Cruises offers cruises from Miami, but the page returned an error and could not be accessed to confirm active season lineup details [Source 3].\n- Port Everglades announced upgrades to Terminal 18, including more than 850 additional parking spaces, refreshed interiors, and a blue exterior [Source 2].\n- No specific ship-capacity or terminal upgrades were mentioned for PortMiami in the provided sources beyond its status as a world-class terminal handling Oasis and Icon class vessels [Source 1].\n\nAnswer:\n- PortMiami handled more total passengers in FY2026 (10,533,854) compared to Port Everglades (over 5.38 million).\n- Princess Cruises is listed as offering cruises from Miami, but the active season lineup for PortMiami cannot be confirmed due to a technical error on the source page [Source 3].\n- Port Everglades announced upgrades to Terminal 18, including additional parking, refreshed interiors, and a new exterior color; no specific terminal or ship-capacity upgrades were reported for PortMiami in the provided sources.",
+  "errors": [],
+  "source_documents": [
+   {
+    "url": "https://deeparrival.com/news/portmiami-record-10-5-million-cruise-guests-fy-2026/",
+    "adapter": "scrape",
+    "chars": 4881
+   },
+   {
+    "url": "https://www.22miami.com/article/port-everglades-record-cruise-guests-fy2026",
+    "adapter": "scrape",
+    "chars": 5534
+   },
+   {
+    "url": "https://www.princess.com/cruise-destinations/departure-ports/cruises-from-miami?msockid=32ca8b17d12e6f42332b9357d0f26e24",
+    "adapter": "scrape",
+    "chars": 434
+   }
+  ],
+  "rag_hits": [
+   {
+    "id": "4558da49-2aeb-5cbe-ad96-a613818dc491",
+    "score": 0.7098657,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 1,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "f6f788f5-90ea-5c0e-ba6b-0dc0fe463079",
+    "score": 0.69012487,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 2,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "cce9f362-59c3-5086-b308-3f5b447cfa95",
+    "score": 0.6838839,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 3,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "c1af896e-9f43-5677-9083-44314b1bcf41",
+    "score": 0.676827,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 4,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "dc67df57-2526-56b6-b747-efd8109853e2",
+    "score": 0.6719358,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 0,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   }
+  ],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "02": {
+  "correlation_id": "eval-v3-02",
+  "run_id": "e4ca7652-ab7d-488f-90d3-929ccf8b9726",
+  "elapsed_ms": 25302,
+  "query": "Which cruise lines homeport ships in both Vancouver (Canada Place) and Seattle for Alaska itineraries, and how do the Jones Act / PVSA rules affect closed-loop versus one-way sailings between those two ports?",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 12,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "specific cruise lines operating from both ports",
+    "followup_queries": [
+     "Which cruise lines operate Alaska itineraries from both Vancouver Canada Place and Seattle Pier 91?",
+     "List of cruise lines with ships homeported in both Seattle and Vancouver for Alaska voyages",
+     "Cruise lines offering round-trip and one-way Alaska sailings from both Seattle and Vancouver ports"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "specific cruise lines operating from both ports",
+    "followup_queries": [
+     "Which cruise lines operate Alaska itineraries from both Vancouver Canada Place and Seattle Pier 91 in 2024?",
+     "Which major cruise lines offer both round-trip and one-way Alaska sailings from Seattle and Vancouver?"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- Source 1 states that Princess and Holland America run their Glacier Bay and Denali programs from Vancouver Canada Place, and also keep a Seattle presence at Pier 91 [Source 1].\n- Source 1 notes that Princess and Holland America are the two lines holding most large-ship park permits in Alaska, which enables Glacier Bay access [Source 1].\n- Source 1 identifies Princess and Holland America as the primary lines operating one-way Gulf of Alaska crossings from Vancouver to Whittier or Seward, and also operating round-trip loops from Seattle [Source 1].\n- Source 1 confirms that Seattle is the homeport for Norwegian, Royal Caribbean, Carnival, Celebrity, MSC, and Virgin Voyages, which operate 7-day round-trip Inside Passage loops [Source 1].\n- Source 2 explains that the Passenger Vessel Services Act (PVSA) requires foreign-flagged ships to call at a foreign port when sailing between two U.S. ports, which is why Seattle round-trip itineraries must include a stop in Victoria, BC [Source 2].\n- Source 2 clarifies that a Vancouver round-trip starts and ends at a foreign port, thus not triggering the PVSA, and that one-way Vancouver\u2013Whittier or Vancouver\u2013Seward sailings are compliant because they involve one foreign and one U.S. port [Source 2].\n- Source 1 notes that closed-loop sailings from Seattle (U.S. to U.S.) require a foreign port stop (e.g., Victoria, BC) under PVSA, while one-way sailings from Vancouver to a U.S. port (e.g., Whittier) are exempt because they are not closed-loop [Source 1].\n\nAnswer:\nThe cruise lines that homeport ships in both Vancouver (Canada Place) and Seattle for Alaska itineraries are Princess and Holland America Line [Source 1]. These lines operate one-way Gulf of Alaska crossings from Vancouver to Whittier or Seward, and also maintain a presence in Seattle for round-trip Inside Passage itineraries [Source 1]. \n\nThe Passenger Vessel Services Act (PVSA) affects closed-loop sailings between Seattle and Vancouver as follows: a closed-loop sailing from Seattle (U.S. to U.S.) requires a foreign port stop (e.g., Victoria, BC) to comply with PVSA [Source 2]. In contrast, one-way sailings from Vancouver (a foreign port) to a U.S. port like Whittier or Seward are not considered closed-loop and thus do not require a foreign port stop, allowing for more efficient itineraries with greater time in Alaska [Source 2].",
+  "errors": [
+   {
+    "node": "extract_node",
+    "message": "source 1: scrape returned page status 429",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: browser returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: browser returned page status 403",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [
+   {
+    "url": "https://www.cruisemigration.com/articles/seattle-vs-vancouver-alaska-homeport",
+    "adapter": "browser",
+    "chars": 5173
+   },
+   {
+    "url": "https://thepointsguy.com/cruise/what-is-the-jones-act-for-cruise-ships",
+    "adapter": "scrape",
+    "chars": 4853
+   },
+   {
+    "url": "https://joneshealthcaregroup.com/",
+    "adapter": "scrape",
+    "chars": 4939
+   },
+   {
+    "url": "https://www.cruise.com/",
+    "adapter": "scrape",
+    "chars": 2453
+   },
+   {
+    "url": "https://lists.live.com/:l:/g/personal/8f10e77cba34ba42/FPX-DY4B_s9Kq14SMVYlXrsBUhSbJw-FzsHJYKGhdj0eNg",
+    "adapter": "scrape",
+    "chars": 261
+   },
+   {
+    "url": "https://www.cruise.ca/",
+    "adapter": "scrape",
+    "chars": 2452
+   },
+   {
+    "url": "https://groupemajor.ca/",
+    "adapter": "scrape",
+    "chars": 2342
+   }
+  ],
+  "rag_hits": [
+   {
+    "id": "4558da49-2aeb-5cbe-ad96-a613818dc491",
+    "score": 0.6852793,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 1,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "f6f788f5-90ea-5c0e-ba6b-0dc0fe463079",
+    "score": 0.6662185,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 2,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "c1af896e-9f43-5677-9083-44314b1bcf41",
+    "score": 0.6641453,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 4,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "cce9f362-59c3-5086-b308-3f5b447cfa95",
+    "score": 0.6558939,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 3,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "68460316-e5e2-5aa5-a09c-6d653e2281a6",
+    "score": 0.64704,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 9,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   }
+  ],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "03": {
+  "correlation_id": "eval-v3-03",
+  "run_id": "ee2253e5-159b-42f0-a1d9-ac2f789fd3dd",
+  "elapsed_ms": 50648,
+  "query": "Compare Qdrant, pgvector, and Milvus for a single-node self-hosted RAG stack running on 24 GB VRAM alongside Ollama: compare memory overhead, metadata filtering performance, and backup/restore ergonomics, and recommend which to pick when deterministic SHA-256 deduplication is required.",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 12,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "performance benchmarks for vector databases",
+    "followup_queries": [
+     "Qdrant vs pgvector vs Milvus memory usage benchmark 24GB VRAM single node",
+     "pgvector metadata filtering performance comparison with Qdrant and Milvus",
+     "Milvus backup restore workflow and ease of use for self-hosted RAG systems"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "specific performance data for Qdrant, pgvector, and Milvus",
+    "followup_queries": [
+     "Qdrant vs pgvector vs Milvus memory usage benchmark 24GB VRAM single node with Ollama",
+     "pgvector metadata filtering performance with large datasets compared to Qdrant and Milvus",
+     "Milvus backup restore workflow for self-hosted RAG systems with SHA-256 deduplication support"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- Source 6 describes Milvus using SHA-256 content hashes as primary keys, enabling deterministic deduplication by skipping re-embedding of unchanged chunks during rebuilds [Source 6].\n- Source 6 notes that Milvus Lite (embedded mode) is suitable for single-user, single-agent use cases and supports zero-config local setups [Source 6].\n- Source 6 reports that Milvus does not update collection stats immediately after upsert; counts are only updated after segment flush/compaction, which may affect real-time metadata filtering performance [Source 6].\n- No explicit data on memory overhead for Qdrant, pgvector, or Milvus under 24 GB VRAM with Ollama is available in any source.\n- No direct benchmarks or performance comparisons for metadata filtering between Qdrant, pgvector, and Milvus are provided in the sources.\n- No information on backup/restore ergonomics for Qdrant or pgvector is present in the sources.\n- Source 6 indicates that Milvus supports rebuildable indexes via simple re-indexing from source markdown files, which implies a streamlined backup/restore workflow when the source of truth is preserved [Source 6].\n\nAnswer:\nThe comparison cannot be determined due to insufficient evidence. While Source 6 confirms that Milvus supports deterministic SHA-256 deduplication via content hashing as a primary key and enables rebuildable indexes with minimal overhead, no data is available on memory overhead for any of the three systems under the specified 24 GB VRAM constraint with Ollama. No comparative metrics exist for metadata filtering performance or backup/restore ergonomics for Qdrant or pgvector. Therefore, a definitive recommendation cannot be made based on the provided evidence.",
+  "errors": [
+   {
+    "node": "extract_node",
+    "message": "source 2: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 2: browser returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: browser returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 1: scrape reported that JavaScript rendering is required",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 2: scrape reported that JavaScript rendering is required",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape reported that JavaScript rendering is required",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 2: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 2: browser returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape reported that JavaScript rendering is required",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [
+   {
+    "url": "https://www.woodgundy.cibc.com/en/reference/retirement-planning/rrif-minimum-withdrawal.html",
+    "adapter": "scrape",
+    "chars": 1965
+   },
+   {
+    "url": "https://www.youtube.com/",
+    "adapter": "browser",
+    "chars": 697
+   },
+   {
+    "url": "https://mail.google.com/mail/",
+    "adapter": "browser",
+    "chars": 1076
+   },
+   {
+    "url": "https://www.reddit.com/r/teslamotors/comments/kms95h/how_do_i_log_into_spotify_if_i_only_use_my_apple/",
+    "adapter": "browser",
+    "chars": 4826
+   },
+   {
+    "url": "https://www.coopwinespiritsbeer.com/flyers/",
+    "adapter": "scrape",
+    "chars": 529
+   },
+   {
+    "url": "https://www.reddit.com/r/vectordatabase/comments/1r3kz3r/using_milvus_as_a_rebuildable_index_for_ai_agent/",
+    "adapter": "browser",
+    "chars": 4070
+   }
+  ],
+  "rag_hits": [
+   {
+    "id": "11fe57c5-cdf3-5c65-8637-3238123ef707",
+    "score": 0.6446061,
+    "metadata": {
+     "metadata": {
+      "topic": "vectors",
+      "source": "phase2-verification"
+     }
+    }
+   },
+   {
+    "id": "89809e8a-dcc9-553c-8dde-2df815e5e548",
+    "score": 0.5146452,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 72,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "21f7dd97-2962-5500-a706-c3a137974849",
+    "score": 0.49896646,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 66,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "a28cca91-d799-5b60-97a7-07030755a339",
+    "score": 0.4946568,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 69,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "ec39ad3b-e023-5b9f-87b0-94c84832c119",
+    "score": 0.4888861,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 71,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   }
+  ],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "04": {
+  "correlation_id": "eval-v3-04",
+  "run_id": "36a07b2c-f52c-4656-9808-672dd35aa714",
+  "elapsed_ms": 30285,
+  "query": "Using our indexed harness_documents knowledge base, explain how PostgreSQL and Qdrant split responsibilities in this stack\u2014and flag explicitly if any part of the answer is missing from the local documents.",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 12,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "specific responsibilities of PostgreSQL and Qdrant in the stack",
+    "followup_queries": [
+     "What are the exact roles of PostgreSQL and Qdrant in a vector database architecture with structured data and embeddings?",
+     "How does PostgreSQL manage metadata and structured data while Qdrant handles vector search in a hybrid database system?",
+     "PostgreSQL vs Qdrant: detailed breakdown of data storage and query responsibilities in AI/ML vector database stacks"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "specific role of PostgreSQL in metadata/structured data management",
+    "followup_queries": [
+     "PostgreSQL vs Qdrant: detailed role of PostgreSQL in storing metadata and structured data in vector database systems",
+     "How does PostgreSQL manage structured data and metadata in hybrid AI database architectures with Qdrant?",
+     "PostgreSQL integration with Qdrant: exact responsibilities for metadata storage and query handling in vector search stacks"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- [KB 1] PostgreSQL stores durable LangGraph checkpoints for the harness. This indicates PostgreSQL is responsible for storing structured, persistent application state or metadata related to workflow execution.\n- [KB 2] Qdrant stores embeddings and supports semantic vector search. This indicates Qdrant is responsible for handling vector data and performing similarity searches on embeddings.\n- The local knowledge base does not contain explicit information about how PostgreSQL and Qdrant jointly manage metadata, structured data, or hybrid queries in a vector database stack beyond the specific roles in the harness context.\n- No KB hit discusses the integration, coordination, or data flow between PostgreSQL and Qdrant in a shared system, nor does it describe how responsibilities are split in a broader AI/ML or hybrid database architecture.\n- Web sources (e.g., Source 2, Source 5) describe PostgreSQL handling metadata, structured data, and embeddings via pgvector, and Qdrant handling vector search\u2014but these are not part of the local knowledge base and thus cannot be used to complete the answer under the instruction to prioritize local documents.\n\nAnswer:\nThe local knowledge base indicates that PostgreSQL is responsible for storing durable LangGraph checkpoints (a form of structured metadata/state), while Qdrant is responsible for storing embeddings and supporting semantic vector search. However, the local documents do not provide sufficient detail to explain how these responsibilities are split in a broader stack context\u2014specifically, how they jointly manage metadata, structured data, or enable hybrid queries. Therefore, the full responsibility split in the stack cannot be determined from the local documents alone. The answer is incomplete due to missing evidence in the local knowledge base.",
+  "errors": [
+   {
+    "node": "extract_node",
+    "message": "source 1: scrape returned page status 410",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 1: browser returned page status 410",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 2: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape returned page status 410",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: browser returned page status 410",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [
+   {
+    "url": "https://www.postgresql.org/",
+    "adapter": "scrape",
+    "chars": 5433
+   },
+   {
+    "url": "https://www.cloudspress.com/postgresql-ai-agent-memory-strengths-limits-and-trade-offs/",
+    "adapter": "scrape",
+    "chars": 4853
+   },
+   {
+    "url": "https://www.cabinnorth.ca/",
+    "adapter": "scrape",
+    "chars": 5829
+   },
+   {
+    "url": "https://www.merriam-webster.com/dictionary/does",
+    "adapter": "browser",
+    "chars": 2426
+   },
+   {
+    "url": "https://www.databricks.com/blog/what-is-postgresql-database",
+    "adapter": "scrape",
+    "chars": 2452
+   },
+   {
+    "url": "https://www.postgresql.org/download/",
+    "adapter": "scrape",
+    "chars": 2420
+   },
+   {
+    "url": "https://eslteacher.org/do-vs-does/",
+    "adapter": "scrape",
+    "chars": 3000
+   }
+  ],
+  "rag_hits": [
+   {
+    "id": "e1193dbe-ef3c-5581-9155-30658d325c5a",
+    "score": 0.70186514,
+    "metadata": {
+     "metadata": {
+      "topic": "checkpointing",
+      "source": "phase2-verification"
+     }
+    }
+   },
+   {
+    "id": "11fe57c5-cdf3-5c65-8637-3238123ef707",
+    "score": 0.6606296,
+    "metadata": {
+     "metadata": {
+      "topic": "vectors",
+      "source": "phase2-verification"
+     }
+    }
+   },
+   {
+    "id": "804f38ed-f0dc-5c69-9411-74d9de9e45e6",
+    "score": 0.5131178,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 11,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "36e0f2d9-ef4e-53be-a37a-8ddf9ef38aea",
+    "score": 0.5013602,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 10,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "f6935357-5435-5132-9c6d-b8659b2fbd9b",
+    "score": 0.49950522,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 24,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   }
+  ],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "05": {
+  "correlation_id": "eval-v3-05",
+  "run_id": "9cfef802-2172-4539-91f7-e19fca6a8e03",
+  "elapsed_ms": 20215,
+  "query": "Summarize the current British Columbia FOIPPA compliance requirements for storing personal information in cloud-hosted versus self-hosted AI tools, and identify the three highest-risk controls an architect should implement first.",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 12,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "BC FOIPPA-specific cloud vs. self-hosted AI compliance rules",
+    "followup_queries": [
+     "British Columbia FOIPPA guidelines for cloud storage of personal information in AI systems",
+     "BC FOIPPA data residency and AI tool hosting requirements for public sector organizations",
+     "Top 3 data protection controls for AI tools under BC's FOIPPA for cloud and on-premises deployment"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "BC FOIPPA-specific cloud vs. on-prem AI storage rules",
+    "followup_queries": [
+     "BC FOIPPA data residency requirements for AI tools in public sector cloud deployments",
+     "BC OIPC guidance on AI data storage compliance for cloud-hosted systems",
+     "BC FOIPPA high-risk controls for AI data processing in third-party cloud environments"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- BC\u2019s Freedom of Information and Protection of Privacy Act (FIPPA) generally requires personal information to be stored within Canada, particularly for public sector organizations [Source 5].\n- Temporary exemptions during the COVID-19 pandemic allowed limited data residency exceptions for public bodies using third-party tools, provided the disclosure was necessary for public health or operational continuity and minimized to the extent reasonably possible [Source 5].\n- For cloud-hosted AI tools, FIPPA compliance requires that data residency, data processing agreements, and vendor due diligence be evaluated, especially regarding whether data is stored or processed outside Canada [Source 5].\n- For self-hosted AI tools, compliance is more straightforward as data remains under organizational control, but still requires strong access controls, encryption, and audit logging [Source 3].\n- High-risk controls for AI data processing in third-party cloud environments include: disabling training and history, redacting PII before data leaves the network, using a gateway for policy enforcement, restricting API keys, and blocking consumer AI domains [Source 3].\n- Additional critical controls include verifying vendor subprocessor lists, confirming data residency, testing redaction rules, enabling audit logs, and validating incident response paths [Source 3].\n- The Office of the Information and Privacy Commissioner (OIPC) of BC recommends risk-based assessments for data processing, including evaluating vendor security certifications (e.g., SOC 2 Type II, ISO 27001) [Source 5].\n\nAnswer:\nBritish Columbia\u2019s FOIPPA requires that personal information be stored within Canada, particularly for public sector organizations, unless a risk-based exception applies\u2014such as during the temporary COVID-19 exemptions for public health or operational continuity [Source 5]. For cloud-hosted AI tools, this means strict scrutiny of data residency, vendor contracts, and subprocessor lists; data must not be processed or stored outside Canada without a documented risk assessment and justification. Self-hosted AI tools inherently support compliance by keeping data under organizational control, but still require robust security controls. The three highest-risk controls an architect should implement first are:\n1. Implement data redaction or tokenization before prompts leave the organization\u2019s network to prevent exposure of personal identifiers [Source 3].\n2. Deploy an AI gateway or proxy to enforce policy, log traffic, and block unauthorized AI domains [Source 3].\n3. Enforce strict access controls and API key management, including role-based access, key rotation, and secure storage [Source 3].\n\nThese controls address the most common risks of shadow AI, data leakage, and unauthorized access in both cloud and self-hosted environments. The local knowledge base does not contain relevant information on FOIPPA compliance or AI data controls.",
+  "errors": [
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: browser returned page status 403",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 1: scrape failed: firecrawl returned HTTP 502",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 1: browser failed: playwright returned HTTP 500",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [
+   {
+    "url": "https://www.britishairways.com/travel/home/public/en_gb/?msockid=38096f88e077651101ec77c8e188646d",
+    "adapter": "scrape",
+    "chars": 164
+   },
+   {
+    "url": "https://www.britishairways.com/travel/home/public/en_gb/?msockid=1388fe1ccef16f9338e7e65ccf4c6eb4",
+    "adapter": "scrape",
+    "chars": 164
+   },
+   {
+    "url": "https://promptlayerlab.com/ai-data-privacy-security-guide/",
+    "adapter": "scrape",
+    "chars": 4881
+   },
+   {
+    "url": "https://learnenglish.britishcouncil.org/",
+    "adapter": "scrape",
+    "chars": 4854
+   },
+   {
+    "url": "https://www.oipc.bc.ca/media/17393/2-data-residency-manveer-sall-uvic.pdf",
+    "adapter": "scrape",
+    "chars": 4880
+   },
+   {
+    "url": "https://www.tdcommons.org/cgi/viewcontent.cgi?article=8940&context=dpubs_series",
+    "adapter": "scrape",
+    "chars": 2453
+   },
+   {
+    "url": "https://www2.gov.bc.ca/assets/gov/british-columbians-our-governments/services-policies-for-government/information-management-technology/information-privacy/resources/policies-guidelines/privacy_and_cloud_guidance_for_mpos.pdf",
+    "adapter": "scrape",
+    "chars": 2453
+   }
+  ],
+  "rag_hits": [
+   {
+    "id": "e1193dbe-ef3c-5581-9155-30658d325c5a",
+    "score": 0.5331882,
+    "metadata": {
+     "metadata": {
+      "topic": "checkpointing",
+      "source": "phase2-verification"
+     }
+    }
+   },
+   {
+    "id": "9a89ce93-dc3f-5c06-9e08-2d5a2f13e4f3",
+    "score": 0.52893096,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 70,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "f4b3360b-3ad0-559c-9948-983f369c2ebd",
+    "score": 0.52322423,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 17,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "57585de3-6189-50de-a989-5a42e16e4412",
+    "score": 0.52318347,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 87,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "a7e6ff3a-0674-5b3e-9528-b526297ff19b",
+    "score": 0.5191587,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 33,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   }
+  ],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ },
+ "06": {
+  "correlation_id": "eval-v3-06",
+  "run_id": "7d79eb73-9404-46ce-9056-2dddc70fd80b",
+  "elapsed_ms": 45406,
+  "query": "Is it true that Port Everglades handled more total cruise passengers than PortMiami in FY2026 because it is the world's busiest cruise port? Cite specific FY2026 numbers for both ports.",
+  "status": "ok",
+  "loop_count": 2,
+  "steps_used": 12,
+  "evaluations": [
+   {
+    "loop": 0,
+    "sufficient": false,
+    "missing": "FY2026 cruise passenger numbers for Port Everglades and PortMiami",
+    "followup_queries": [
+     "Port Everglades vs PortMiami cruise passengers FY2026 official statistics",
+     "Port Everglades total cruise passengers 2026 report port authority",
+     "PortMiami annual cruise passenger count FY2026 data source"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 1,
+    "sufficient": false,
+    "missing": "FY2026 cruise passenger numbers for both ports",
+    "followup_queries": [
+     "Port Everglades cruise passenger count FY2026 official report",
+     "PortMiami annual cruise statistics FY2026 port authority data",
+     "2026 cruise passenger volume Port Everglades vs PortMiami comparison report"
+    ],
+    "outcome": "loop"
+   },
+   {
+    "loop": 2,
+    "sufficient": true,
+    "missing": "",
+    "followup_queries": [],
+    "outcome": "exit_max_loops"
+   }
+  ],
+  "synthesis": "Evidence:\n- Port Everglades FY2026 total cruise passengers: 5,383,972 [Source 4]\n- No specific FY2026 passenger count for PortMiami is provided in any of the sources.\n- Source 4 states that Port Everglades is the world's busiest cruise port, but this claim is not verified with comparative data for FY2026 in the provided sources.\n\nAnswer: The claim that Port Everglades handled more total cruise passengers than PortMiami in FY2026 cannot be confirmed because no FY2026 passenger count for PortMiami is available in the provided sources. While Port Everglades reported 5,383,972 total cruise passengers in FY2026 [Source 4], the data for PortMiami is missing, making the comparison impossible.",
+  "errors": [
+   {
+    "node": "extract_node",
+    "message": "source 1: scrape reported that JavaScript rendering is required",
+    "recoverable": true
+   },
+   {
+    "node": "search_node",
+    "message": "result 1 rejected: URL length exceeds 2048 characters",
+    "recoverable": true
+   },
+   {
+    "node": "search_node",
+    "message": "result 2 rejected: URL length exceeds 2048 characters",
+    "recoverable": true
+   },
+   {
+    "node": "search_node",
+    "message": "result 3 rejected: URL length exceeds 2048 characters",
+    "recoverable": true
+   },
+   {
+    "node": "search_node",
+    "message": "result 4 rejected: URL length exceeds 2048 characters",
+    "recoverable": true
+   },
+   {
+    "node": "search_node",
+    "message": "result 5 rejected: URL length exceeds 2048 characters",
+    "recoverable": true
+   },
+   {
+    "node": "search_node",
+    "message": "result 6 rejected: URL length exceeds 2048 characters",
+    "recoverable": true
+   },
+   {
+    "node": "search_node",
+    "message": "result 7 rejected: URL length exceeds 2048 characters",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 2: scrape reported that JavaScript rendering is required",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 1: scrape returned page status 503",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 1: browser returned page status 503",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 2: scrape returned page status 503",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 2: browser returned page status 503",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: scrape returned page status 503",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "source 3: browser returned page status 503",
+    "recoverable": true
+   },
+   {
+    "node": "extract_node",
+    "message": "all selected source extractions failed; continuing with 5 local knowledge base hits",
+    "recoverable": true
+   }
+  ],
+  "source_documents": [
+   {
+    "url": "https://branchlocator.bmo.com/",
+    "adapter": "browser",
+    "chars": 4880
+   },
+   {
+    "url": "https://www.tamu.edu/",
+    "adapter": "scrape",
+    "chars": 5829
+   },
+   {
+    "url": "https://portrestaurant.ca/",
+    "adapter": "scrape",
+    "chars": 1195
+   },
+   {
+    "url": "https://www.porteverglades.net/about-us/statistics/cruise-statistics/",
+    "adapter": "scrape",
+    "chars": 2794
+   },
+   {
+    "url": "https://www.torontoportauthority.com/port-of-toronto/about-the-port/",
+    "adapter": "browser",
+    "chars": 1446
+   },
+   {
+    "url": "https://answers.microsoft.com/en-us/surface/forum/all/graphic-problem-fonts-and-size-too-tiny/0fe8ebc6-047f-4b01-96b8-ab84400e47dd",
+    "adapter": "scrape",
+    "chars": 3000
+   }
+  ],
+  "rag_hits": [
+   {
+    "id": "9968c9b5-b8ac-5e50-a30d-5f418da4d91e",
+    "score": 0.63464546,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 86,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "4558da49-2aeb-5cbe-ad96-a613818dc491",
+    "score": 0.6242966,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 1,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "cce9f362-59c3-5086-b308-3f5b447cfa95",
+    "score": 0.60796094,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 3,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "f6f788f5-90ea-5c0e-ba6b-0dc0fe463079",
+    "score": 0.6005964,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 2,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   },
+   {
+    "id": "57585de3-6189-50de-a989-5a42e16e4412",
+    "score": 0.6004008,
+    "metadata": {
+     "thread_id": "0e281f48-ad8a-4f3b-b389-cfd068ea5027",
+     "source_url": "https://www.princess.com/ships-and-experience/ships/st-star-princess",
+     "chunk_count": 88,
+     "chunk_index": 87,
+     "ingested_at": "2026-12-31T14:59:52.382Z",
+     "source_type": "url",
+     "content_hash": "7a662474f973e2cc7a149c70d37108ba8fbdd53aba5c80243642cd83604b3aab",
+     "correlation_id": "3ca92e4d-e0fc-447d-8c6a-fd94a582645d",
+     "source_adapter": "scrape"
+    }
+   }
+  ],
+  "trace": [
+   "plan_node",
+   "retrieve_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "search_node",
+   "extract_node",
+   "evaluate_node",
+   "synthesize_node",
+   "success_node"
+  ]
+ }
+}

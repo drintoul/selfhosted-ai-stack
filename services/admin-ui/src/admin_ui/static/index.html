@@ -46,6 +46,14 @@
         </details>
         <div id="run-badges" class="badge-row"></div>
         <div id="run-summary" class="cards compact-cards"></div>
+        <section id="run-answer-card" class="answer-card" hidden aria-live="polite">
+          <div class="answer-head">
+            <span id="run-verdict" class="verdict-chip"></span>
+            <span id="run-answer-stats" class="answer-stats"></span>
+          </div>
+          <div id="run-answer-text" class="answer-text"></div>
+          <p id="run-answer-caveat" class="answer-caveat" hidden></p>
+        </section>
         <div id="run-graph" class="workflow-graph" hidden aria-label="Workflow path"></div>
         <details id="run-research-accordion" class="accordion result-accordion" data-empty-hide hidden>
           <summary><span>Research plan</span><span id="run-research-meta" class="summary-meta"></span></summary>
@@ -68,7 +76,7 @@
           <ol id="run-errors" class="bounded-output error-list output-small"></ol>
         </details>
         <details id="run-synthesis-accordion" class="accordion result-accordion" data-empty-hide hidden>
-          <summary><span>Synthesis</span><span class="summary-actions"><span id="run-synthesis-meta" class="summary-meta"></span><button type="button" class="ghost mini" data-expand-target="run-synthesis" aria-expanded="false">Full height</button></span></summary>
+          <summary><span>Full synthesis &amp; evidence analysis</span><span class="summary-actions"><span id="run-synthesis-meta" class="summary-meta"></span><button type="button" class="ghost mini" data-expand-target="run-synthesis" aria-expanded="false">Full height</button></span></summary>
           <pre id="run-synthesis" class="bounded-output output-large"></pre>
         </details>
         <details id="run-extraction-accordion" class="accordion result-accordion" data-empty-hide hidden>

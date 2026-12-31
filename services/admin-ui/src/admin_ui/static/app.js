@@ -185,6 +185,9 @@ function beginOperation(prefix,payload,phase,note){
 }
 
 function resetRunOutputs(){
+  byId('run-answer-card').hidden=true;
+  byId('run-answer-text').innerHTML='';
+  byId('run-answer-caveat').hidden=true;
   for(const id of ['run-research-body','run-evaluations','run-sources','run-kb','run-errors','run-synthesis','run-extraction-preview','run-trace','run-raw']) hideOutput(id);
   byId('run-graph').hidden=true; byId('run-graph').innerHTML='';
   byId('run-kb').innerHTML=''; byId('run-kb-meta').textContent='';
@@ -333,12 +336,78 @@ function renderRunFailure(error){
   byId('run-errors-meta').textContent='1 error';
   revealOutput('run-errors',true);
 }
+function parseSynthesis(text){
+  const raw=String(text||'');
+  const match=raw.match(/(?:^|\n)\s*Answer:\s*/i);
+  if(!match) return {evidence:'',answer:raw.trim()};
+  const answer=raw.slice(match.index+match[0].length).trim();
+  const evidence=raw.slice(0,match.index).replace(/^\s*Evidence:\s*/i,'').trim();
+  return {evidence,answer};
+}
+function classifyVerdict(answer,status){
+  if(status&&status!=='ok') return {label:status==='interrupted'?'Interrupted':'Run failed',tone:'bad'};
+  if(!answer) return {label:'No answer produced',tone:'warn'};
+  const first=answer.trim().split(/(?<=[.!?])\s|\n/,1)[0].slice(0,260).toLowerCase();
+  const abstain=/(cannot|unable)\s+(to\s+)?(be\s+)?(determined|confirmed|verify|verified)|insufficient evidence|comparison cannot be|impossible to determine|cannot determine|no sufficient evidence/;
+  if(abstain.test(first)){
+    return {label:'Cannot determine',tone:'warn'};
+  }
+  if(abstain.test(answer.toLowerCase())||/missing from the local|not covered by|do(es)? not provide sufficient|only partial|partially covered|incomplete coverage|limited evidence/.test(answer.toLowerCase())){
+    return {label:'Partial answer',tone:'warn'};
+  }
+  return {label:'Answered',tone:'good'};
+}
+function renderAnswerText(answer){
+  const lines=answer.split('\n').map(line=>line.trim()).filter(Boolean);
+  const cite=text=>escapeHtml(text).replace(/\[(Source|KB)\s*\d+\]/gi,'<span class="cite">$&</span>');
+  let html='',inList=false;
+  for(const line of lines){
+    const bullet=line.match(/^[-•*]\s+(.*)/);
+    if(bullet){
+      if(!inList){html+='<ul>';inList=true}
+      html+=`<li>${cite(bullet[1])}</li>`;
+    }else{
+      if(inList){html+='</ul>';inList=false}
+      html+=`<p>${cite(line)}</p>`;
+    }
+  }
+  if(inList) html+='</ul>';
+  return html||`<p>${cite(answer)}</p>`;
+}
+function renderAnswerCard(result,envelope,status){
+  const card=byId('run-answer-card');
+  const {answer}=parseSynthesis(result.synthesis||'');
+  const verdict=classifyVerdict(answer,status);
+  const chip=byId('run-verdict');
+  chip.textContent=verdict.label;
+  chip.className=`verdict-chip ${verdict.tone}`;
+  const stats=[];
+  if(envelope.started_at&&envelope.finished_at){
+    const seconds=(new Date(envelope.finished_at)-new Date(envelope.started_at))/1000;
+    if(Number.isFinite(seconds)&&seconds>=0) stats.push(`${seconds.toFixed(0)}s`);
+  }
+  if(result.steps_used!=null) stats.push(`${result.steps_used} steps`);
+  if(result.loop_count) stats.push(`${result.loop_count} research loop${result.loop_count===1?'':'s'}`);
+  const sourceCount=(result.source_documents||[]).length;
+  if(sourceCount) stats.push(`${sourceCount} sources`);
+  byId('run-answer-stats').textContent=stats.join(' · ');
+  byId('run-answer-text').innerHTML=answer?renderAnswerText(answer):'<p class="answer-empty">The run produced no synthesis text.</p>';
+  const caveat=byId('run-answer-caveat');
+  const errors=(result.errors||[]).filter(error=>!error.recoverable);
+  if(errors.length&&status==='ok'){
+    caveat.textContent=`${errors.length} non-recoverable error${errors.length===1?'':'s'} occurred during the run — see the Errors section below.`;
+    caveat.hidden=false;
+  }else{
+    caveat.hidden=true;
+  }
+  card.hidden=false;
+}
 function renderStepTrace(trace){
   const steps=(trace||[]).map((step,index)=>`<li><div class="step-top"><b>#${index+1} ${escapeHtml(step.node||'step')}</b><span>${escapeHtml(step.status||'')}</span></div><p>${escapeHtml(step.detail||'')}</p></li>`).join('');
   if(steps){
     byId('run-trace').innerHTML=steps;
     byId('run-trace-meta').textContent=`${(trace||[]).length} steps`;
-    revealOutput('run-trace',true);
+    revealOutput('run-trace',false);
   }
 }
 function renderRunResult(result,envelope={}){
@@ -351,11 +420,13 @@ function renderRunResult(result,envelope={}){
     ['steps_used',result.steps_used],['loop_count',result.loop_count],['search_results',result.search_result_count],['extracted_chars',result.extracted_content_chars],['errors',(result.errors||[]).length]
   ]);
   renderWorkflowGraph({...result,step_trace:trace,status});
+  renderAnswerCard(result,envelope,status);
   const errors=Array.isArray(result.errors)?result.errors:[];
   if(errors.length){
     renderErrorList(byId('run-errors'),errors);
     byId('run-errors-meta').textContent=`${errors.length} error${errors.length===1?'':'s'}`;
-    revealOutput('run-errors',true);
+    const outcomeAffecting=status!=='ok'||errors.some(error=>!error.recoverable);
+    revealOutput('run-errors',outcomeAffecting);
   }else if(envelope.error){
     renderErrorList(byId('run-errors'),[{node:'run',message:envelope.error,recoverable:false}]);
     byId('run-errors-meta').textContent='1 error';
@@ -368,12 +439,12 @@ function renderRunResult(result,envelope={}){
   if(result.synthesis){
     show(byId('run-synthesis'),result.synthesis);
     byId('run-synthesis-meta').textContent=`${String(result.synthesis).length} chars`;
-    revealOutput('run-synthesis',true);
+    revealOutput('run-synthesis',false);
   }
   if(result.extracted_content_preview){
     show(byId('run-extraction-preview'),result.extracted_content_preview);
     byId('run-extraction-meta').textContent=`${String(result.extracted_content_preview).length} preview chars`;
-    revealOutput('run-extraction-preview',!result.synthesis);
+    revealOutput('run-extraction-preview',false);
   }
   renderStepTrace(trace);
   showOutput('run-raw',result,false);

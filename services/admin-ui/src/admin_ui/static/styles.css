@@ -248,3 +248,17 @@ button.mini{padding:.14rem .42rem;font-size:.7rem;border-radius:999px}
 .evaluation-followups{margin-top:.35rem}
 .kb-hit{margin:.4rem .55rem}
 .kb-hit .hit-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.82rem;max-height:14rem;overflow:auto;margin:.4rem 0;padding:.45rem;border:1px solid var(--border);border-radius:.4rem;background:var(--input)}
+.answer-card{border:1px solid var(--border);border-radius:.6rem;background:var(--panel);padding:.9rem 1rem}
+.answer-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.55rem;flex-wrap:wrap}
+.verdict-chip{display:inline-flex;align-items:center;border-radius:999px;padding:.28rem .8rem;font-weight:700;font-size:.92rem;border:1px solid var(--border)}
+.verdict-chip.good{color:#052e16;background:var(--good);border-color:var(--good)}
+.verdict-chip.warn{color:#451a03;background:var(--warn);border-color:var(--warn)}
+.verdict-chip.bad{color:#450a0a;background:var(--bad);border-color:var(--bad)}
+.answer-stats{color:var(--muted);font-size:.8rem}
+.answer-text{font-size:1rem;line-height:1.55;color:var(--text)}
+.answer-text p{margin:.45rem 0}
+.answer-text ul{margin:.45rem 0 .45rem 1.2rem;padding:0}
+.answer-text li{margin:.3rem 0}
+.answer-text .cite{color:#93c5fd;font-size:.82rem;font-weight:600;white-space:nowrap}
+.answer-empty{color:var(--muted);font-style:italic}
+.answer-caveat{margin:.55rem 0 0;color:var(--warn);font-size:.84rem;border-top:1px solid var(--border);padding-top:.5rem}
