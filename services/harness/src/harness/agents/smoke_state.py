@@ -21,6 +21,7 @@ class SmokeStepTrace(ContractModel):
 
 class SmokeInvokeRequest(ContractModel):
     query: str = Field(min_length=1, max_length=512)
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     correlation_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$")
     thread_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$")
 
@@ -36,6 +37,7 @@ class SmokeGraphState(TypedDict, total=False):
 
     query: Required[str]
     correlation_id: Required[str]
+    collection: str | None
     research_queries: list[str]
     planner_status: str | None
     max_loops: int
@@ -119,6 +121,7 @@ class SmokeRunOptions(ContractModel):
 
 class SmokeRunSubmitRequest(ContractModel):
     query: str = Field(min_length=1, max_length=512)
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     correlation_id: str = Field(min_length=8, max_length=128, pattern=_SAFE_ID_PATTERN)
     thread_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=_SAFE_ID_PATTERN)
     options: SmokeRunOptions | None = None

@@ -22,11 +22,11 @@ RUN_AGENT_STATUS_TOOL = "run_agent_status"
 RAG_INGEST_TOOL = "rag_ingest"
 RAG_SEARCH_TOOL = "rag_search"
 _ALLOWED_TOOL_ARGUMENTS = {
-    RUN_AGENT_SMOKE_TOOL: {"query", "thread_id", "correlation_id"},
-    RUN_AGENT_SUBMIT_TOOL: {"query", "thread_id", "correlation_id", "options"},
+    RUN_AGENT_SMOKE_TOOL: {"query", "thread_id", "correlation_id", "collection"},
+    RUN_AGENT_SUBMIT_TOOL: {"query", "thread_id", "correlation_id", "options", "collection"},
     RUN_AGENT_STATUS_TOOL: {"run_id"},
-    RAG_INGEST_TOOL: {"text", "source_url", "thread_id", "correlation_id", "metadata"},
-    RAG_SEARCH_TOOL: {"query", "limit", "score_threshold", "correlation_id"},
+    RAG_INGEST_TOOL: {"text", "source_url", "thread_id", "correlation_id", "metadata", "collection"},
+    RAG_SEARCH_TOOL: {"query", "limit", "score_threshold", "correlation_id", "collection"},
 }
 _SAFE_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$"
 _SAFE_ID_RE = re.compile(_SAFE_ID_PATTERN)
@@ -160,12 +160,18 @@ def build_mcp_server(harness_client: HarnessClient) -> MCPServer:
         ],
         thread_id: SafeOptionalId = None,
         correlation_id: SafeOptionalId = None,
+        collection: Annotated[
+            str | None,
+            Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$", description="Retrieval collection for the run; defaults to the server-configured collection."),
+        ] = None,
     ) -> SmokeRunResult:
         """Execute the deterministic checkpointed agent smoke graph."""
         effective_correlation_id = correlation_id or str(uuid.uuid4())
         upstream_payload: dict[str, str] = {"query": query, "correlation_id": effective_correlation_id}
         if thread_id is not None:
             upstream_payload["thread_id"] = thread_id
+        if collection is not None:
+            upstream_payload["collection"] = collection
 
         try:
             upstream = await harness_client.run_smoke(upstream_payload, correlation_id=effective_correlation_id)
@@ -197,12 +203,18 @@ def build_mcp_server(harness_client: HarnessClient) -> MCPServer:
             SmokeRunOptions | None,
             Field(default=None, description="Optional execution bounds: max_loops, max_steps, wall_clock_timeout_ms."),
         ] = None,
+        collection: Annotated[
+            str | None,
+            Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$", description="Retrieval collection for the run; defaults to the server-configured collection."),
+        ] = None,
     ) -> SmokeRunSubmitResult:
         """Submit an asynchronous agent run and return its run identifier."""
         effective_correlation_id = correlation_id or str(uuid.uuid4())
         upstream_payload: dict[str, Any] = {"query": query, "correlation_id": effective_correlation_id}
         if thread_id is not None:
             upstream_payload["thread_id"] = thread_id
+        if collection is not None:
+            upstream_payload["collection"] = collection
         if options is not None:
             upstream_payload["options"] = options.model_dump(mode="json", exclude_none=True)
 
@@ -272,6 +284,10 @@ def build_mcp_server(harness_client: HarnessClient) -> MCPServer:
             dict[str, str] | None,
             Field(default=None, max_length=16, description="Optional bounded user metadata; reserved provenance keys are rejected upstream."),
         ] = None,
+        collection: Annotated[
+            str | None,
+            Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$", description="Target collection; defaults to the server-configured collection."),
+        ] = None,
     ) -> RagIngestResult:
         """Ingest text or one URL into the deterministic RAG collection."""
         if (text is None) == (source_url is None):
@@ -286,6 +302,8 @@ def build_mcp_server(harness_client: HarnessClient) -> MCPServer:
             upstream_payload["thread_id"] = thread_id
         if metadata is not None:
             upstream_payload["metadata"] = metadata
+        if collection is not None:
+            upstream_payload["collection"] = collection
         return await execute_rag_operation(harness_client, "/v1/rag/ingest", upstream_payload, effective_correlation_id, RagIngestResult)
 
     @server.tool(name=RAG_SEARCH_TOOL)
@@ -299,6 +317,10 @@ def build_mcp_server(harness_client: HarnessClient) -> MCPServer:
             float | None,
             Field(default=None, ge=0, le=1, description="Optional minimum vector similarity score."),
         ] = None,
+        collection: Annotated[
+            str | None,
+            Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$", description="Target collection; defaults to the server-configured collection."),
+        ] = None,
         correlation_id: SafeOptionalId = None,
     ) -> RagSearchResult:
         """Search the deterministic RAG collection and return scored chunks."""
@@ -310,6 +332,8 @@ def build_mcp_server(harness_client: HarnessClient) -> MCPServer:
         }
         if score_threshold is not None:
             upstream_payload["score_threshold"] = score_threshold
+        if collection is not None:
+            upstream_payload["collection"] = collection
         return await execute_rag_operation(harness_client, "/v1/rag/query", upstream_payload, effective_correlation_id, RagSearchResult)
 
     # The SDK generates input schemas before our protocol middleware runs.

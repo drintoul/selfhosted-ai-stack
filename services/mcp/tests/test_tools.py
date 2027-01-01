@@ -332,7 +332,7 @@ async def test_rag_upstream_errors_and_malformed_results_are_sanitized():
 async def test_rag_mismatched_upstream_correlation_is_rejected():
     bad_payload = {
         "status": "ok",
-        "collection": "harness_documents",
+        "collection": "default_collection",
         "correlation_id": "mismatch-12345678",
         "hits": [],
     }

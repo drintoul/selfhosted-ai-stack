@@ -273,6 +273,7 @@ def make_retrieve_node(budget: ExecutionBudget, adapter: VectorAdapter, *, limit
                     limit=limit,
                     score_threshold=score_threshold,
                     correlation_id=state["correlation_id"],
+                    collection=state.get("collection"),
                 )
             )
         except (AdapterError, ValidationError, ValueError) as exc:
@@ -960,7 +961,7 @@ def make_synthesize_node(budget: ExecutionBudget, adapter: InferenceAdapter):
             available_lines: list[str] = []
             kb_content = _combine_kb_content(rag_hits)
             if kb_content:
-                available_lines.append(f"Local knowledge base: {len(rag_hits)} hits from the indexed harness_documents collection")
+                available_lines.append(f"Local knowledge base: {len(rag_hits)} hits from the indexed default_collection collection")
                 evidence_blocks.append(
                     "Local knowledge base chunks follow between the markers. Use the KB numbers in citations.\n"
                     "---BEGIN LOCAL KNOWLEDGE BASE---\n"

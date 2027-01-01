@@ -111,13 +111,13 @@ class RecordingVectorAdapter(VectorAdapter):
     async def upsert_texts(self, request):
         raise AdapterError("not implemented in smoke fake")
 
-    async def collection_status(self, correlation_id=None):
+    async def collection_status(self, correlation_id=None, collection=None):
         return VectorCollectionStatus(collection="harness_test", exists=True, points_count=0, vector_size=2, distance="Cosine", correlation_id=correlation_id)
 
-    async def get_point_payloads(self, ids, correlation_id=None):
+    async def get_point_payloads(self, ids, correlation_id=None, collection=None):
         return {}
 
-    async def delete_point_ids(self, ids, correlation_id=None):
+    async def delete_point_ids(self, ids, correlation_id=None, collection=None):
         raise AdapterError("not implemented in smoke fake")
 
     async def delete_by_metadata(self, request):

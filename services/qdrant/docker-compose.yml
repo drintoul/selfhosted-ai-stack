@@ -48,6 +48,44 @@ services:
         aliases:
           - ${QDRANT_NETWORK_ALIAS:?Set QDRANT_NETWORK_ALIAS in .env}
 
+  qdrant-edge:
+    build:
+      context: .
+      dockerfile: Dockerfile.edge
+      args:
+        PYTHON_IMAGE: ${QDRANT_EDGE_PYTHON_IMAGE:?Set QDRANT_EDGE_PYTHON_IMAGE in .env}
+    image: ${QDRANT_EDGE_IMAGE:?Set QDRANT_EDGE_IMAGE in .env}
+    container_name: ${QDRANT_EDGE_CONTAINER_NAME:?Set QDRANT_EDGE_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cpus: ${QDRANT_EDGE_CPUS:?Set QDRANT_EDGE_CPUS in .env}
+    mem_limit: ${QDRANT_EDGE_MEMORY:?Set QDRANT_EDGE_MEMORY in .env}
+    pids_limit: 64
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=${QDRANT_TMP_SIZE:?Set QDRANT_TMP_SIZE in .env},mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      EDGE_HOST: 0.0.0.0
+      EDGE_CONTAINER_PORT: ${QDRANT_EDGE_CONTAINER_PORT:?Set QDRANT_EDGE_CONTAINER_PORT in .env}
+      EDGE_TARGET_HOST: ${QDRANT_NETWORK_ALIAS:?Set QDRANT_NETWORK_ALIAS in .env}
+      EDGE_TARGET_PORT: ${QDRANT_HTTP_PORT:?Set QDRANT_HTTP_PORT in .env}
+      EDGE_MAX_CONNECTIONS: ${QDRANT_EDGE_MAX_CONNECTIONS:?Set QDRANT_EDGE_MAX_CONNECTIONS in .env}
+      EDGE_IDLE_TIMEOUT_MS: ${QDRANT_EDGE_IDLE_TIMEOUT_MS:?Set QDRANT_EDGE_IDLE_TIMEOUT_MS in .env}
+    ports:
+      - ${QDRANT_PUBLISH_HOST:?Set QDRANT_PUBLISH_HOST in .env}:${QDRANT_PUBLISH_PORT:?Set QDRANT_PUBLISH_PORT in .env}:${QDRANT_EDGE_CONTAINER_PORT:?Set QDRANT_EDGE_CONTAINER_PORT in .env}/tcp
+    networks:
+      # state reaches qdrant; ingress is non-internal, which docker requires
+      # before it will wire host port publishing for the container
+      state: {}
+      admin_edge: {}
+    depends_on:
+      qdrant:
+        condition: service_healthy
+
 volumes:
   qdrant-data:
     name: ${QDRANT_VOLUME_NAME:?Set QDRANT_VOLUME_NAME in .env}
@@ -56,3 +94,6 @@ networks:
   state:
     external: true
     name: ${NETWORK_STATE:?Set NETWORK_STATE in .env}
+  admin_edge:
+    external: true
+    name: ${NETWORK_ADMIN_EDGE:?Set NETWORK_ADMIN_EDGE in .env}

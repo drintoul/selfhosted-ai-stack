@@ -16,6 +16,8 @@ from gateway.contracts import (
     RagDeleteResponse,
     RagIngestRequest,
     RagIngestResponse,
+    RagAnswerRequest,
+    RagAnswerResponse,
     RagQueryRequest,
     RagQueryResponse,
     RagStatusResponse,
@@ -196,6 +198,13 @@ async def rag_query(payload: RagQueryRequest, request: Request) -> RagQueryRespo
     return await post_upstream_json(request, "/v1/rag/query", upstream_payload, correlation_id, RagQueryResponse)
 
 
+@router.post("/v1/rag/answer", response_model=RagAnswerResponse)
+async def rag_answer(payload: RagAnswerRequest, request: Request) -> RagAnswerResponse:
+    authorize_and_rate_limit(request)
+    upstream_payload, correlation_id = payload_with_correlation(payload, request)
+    return await post_upstream_json(request, "/v1/rag/answer", upstream_payload, correlation_id, RagAnswerResponse)
+
+
 @router.post("/v1/rag/delete", response_model=RagDeleteResponse)
 async def rag_delete(payload: RagDeleteRequest, request: Request) -> RagDeleteResponse:
     authorize_and_rate_limit(request)
@@ -204,11 +213,12 @@ async def rag_delete(payload: RagDeleteRequest, request: Request) -> RagDeleteRe
 
 
 @router.get("/v1/rag/status", response_model=RagStatusResponse)
-async def rag_status(request: Request) -> RagStatusResponse:
+async def rag_status(request: Request, collection: str | None = Query(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")) -> RagStatusResponse:
     authorize_and_read_rate_limit(request)
     correlation_id = str(uuid.uuid4())
     request.state.correlation_id = correlation_id
-    return await get_upstream_json(request, "/v1/rag/status", correlation_id, RagStatusResponse)
+    path = "/v1/rag/status" if collection is None else f"/v1/rag/status?collection={collection}"
+    return await get_upstream_json(request, path, correlation_id, RagStatusResponse)
 
 
 @router.get("/v1/agent/checkpoints/{thread_id}", response_model=CheckpointAuditResponse)

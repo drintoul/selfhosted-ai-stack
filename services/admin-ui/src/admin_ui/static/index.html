@@ -18,6 +18,7 @@
     <button class="tab" data-tab="rag" type="button">RAG Explorer</button>
     <button class="tab" data-tab="status" type="button">Health &amp; State</button>
     <a id="nav-observability" class="tab tab-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Observability &#8599;</a>
+    <a id="nav-qdrant" class="tab tab-link" href="#" target="_blank" rel="noopener noreferrer">Qdrant &#8599;</a>
   </nav>
 </header>
 <details class="quick-guide">
@@ -52,6 +53,7 @@
         <p class="hint">The operation accordion appears immediately with request context, run status, and elapsed time. The workflow graph updates live while the asynchronous run is polled.</p>
         <label>Query <textarea name="query" required maxlength="512" rows="3" placeholder="Example: Summarize current documentation for Qdrant"></textarea></label>
         <div class="grid two"><label>Thread ID <input name="thread_id" minlength="8" maxlength="128" placeholder="Optional: ops-run-0001"></label><label>Correlation ID <input name="correlation_id" minlength="8" maxlength="128" placeholder="Optional: req-2026-0001"></label></div>
+        <label>Collection <input name="collection" minlength="1" maxlength="128" pattern="[A-Za-z_][A-Za-z0-9_\-]{0,127}" placeholder="Optional: default_collection — retrieval knowledge base for this run"></label>
       </form>
       <div class="results-column">
         <details id="run-operation" class="accordion operation-card" data-empty-hide hidden>
@@ -125,16 +127,26 @@
             <label>Source URL <input name="source_url" type="url" placeholder="https://example.com"></label>
           </div>
           <label>Thread ID <input name="thread_id" minlength="8" maxlength="128" placeholder="Optional: rag-thread-0001"></label>
+          <label>Collection <input name="collection" minlength="1" maxlength="128" pattern="[A-Za-z_][A-Za-z0-9_\-]{0,127}" placeholder="Optional: default_collection"></label>
           <p class="hint compact-note">SHA-256 content identities deduplicate chunks. Re-ingesting identical text reports <code>deduplicated_count: 1</code> and <code>upserted_count: 0</code> for a one-chunk document.</p>
         </form>
         <form id="search-form" class="control-card">
-          <div class="section-heading"><h2>RAG Query</h2><button type="submit" class="primary">Search</button></div>
+          <div class="section-heading"><h2>RAG Query</h2><span class="rag-query-actions"><button type="submit" class="primary">Search</button><button id="answer-submit" type="button" class="primary-alt">Ask KB</button></span></div>
           <p class="hint">Higher cosine similarity scores are closer matches. Provenance shows <code>source_url</code>, <code>content_hash</code>, <code>correlation_id</code>, and <code>ingested_at</code>.</p>
           <label>Query <input name="query" required maxlength="512" placeholder="Example: checkpointing"></label>
           <div class="grid two"><label>Limit <input name="limit" type="number" min="1" max="20" value="5" placeholder="5"></label><label>Score threshold <input name="score_threshold" type="number" min="0" max="1" step="0.01" placeholder="0.35"></label></div>
+          <label>Collection <input name="collection" minlength="1" maxlength="128" pattern="[A-Za-z_][A-Za-z0-9_\-]{0,127}" placeholder="Optional: default_collection"></label>
         </form>
       </div>
       <div class="results-column">
+        <section class="output-card collection-card">
+          <div class="output-header"><h2>Collection status</h2><span class="collection-picker"><input id="collection-name" type="text" minlength="1" maxlength="128" pattern="[A-Za-z_][A-Za-z0-9_\-]{0,127}" placeholder="default_collection" aria-label="Collection name"><button id="collection-refresh" type="button" class="ghost">Refresh</button></span></div>
+          <div id="collection-pills" class="status-pills"></div>
+          <details class="accordion nested-accordion">
+            <summary><span>Raw collection JSON</span></summary>
+            <pre id="collection-status" class="bounded-output output-small"></pre>
+          </details>
+        </section>
         <details id="ingest-operation" class="accordion operation-card" data-empty-hide hidden>
           <summary><span>Ingest operation</span><span id="ingest-operation-state" class="summary-meta"></span></summary>
           <div id="ingest-operation-body" class="operation-body"></div>
@@ -152,19 +164,15 @@
             <pre id="ingest-result" class="bounded-output output-medium"></pre>
           </details>
         </details>
+        <details id="answer-accordion" class="accordion result-accordion" data-empty-hide hidden>
+          <summary><span>Knowledge base answer</span><span id="answer-meta" class="summary-meta"></span></summary>
+          <div id="answer-body" class="answer-body"></div>
+        </details>
         <details id="search-results-accordion" class="accordion result-accordion" data-empty-hide hidden>
           <summary><span>Search results</span><span class="summary-actions"><span id="search-results-meta" class="summary-meta"></span><button type="button" class="ghost mini" data-expand-target="search-results" aria-expanded="false">Full height</button></span></summary>
           <div class="accordion-body-head"><div id="search-badges" class="badge-row"></div></div>
           <div id="search-results" class="bounded-output hit-list output-large"></div>
         </details>
-        <section class="output-card collection-card">
-          <div class="output-header"><h2>Collection status</h2><button id="collection-refresh" type="button" class="ghost">Refresh</button></div>
-          <div id="collection-pills" class="status-pills"></div>
-          <details class="accordion nested-accordion">
-            <summary><span>Raw collection JSON</span></summary>
-            <pre id="collection-status" class="bounded-output output-small"></pre>
-          </details>
-        </section>
       </div>
     </div>
   </section>

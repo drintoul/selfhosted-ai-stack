@@ -97,7 +97,7 @@ def run_status_payload(*, run_id: str, correlation_id: str, query: str = "exampl
 def rag_ingest_payload(*, correlation_id: str, source_url=None) -> dict:
     return {
         "status": "ok",
-        "collection": "harness_documents",
+        "collection": "default_collection",
         "correlation_id": correlation_id,
         "thread_id": VALID_THREAD_ID,
         "source_type": "url" if source_url else "text",
@@ -116,7 +116,7 @@ def rag_ingest_payload(*, correlation_id: str, source_url=None) -> dict:
 def rag_search_payload(*, correlation_id: str) -> dict:
     return {
         "status": "ok",
-        "collection": "harness_documents",
+        "collection": "default_collection",
         "correlation_id": correlation_id,
         "hits": [
             {

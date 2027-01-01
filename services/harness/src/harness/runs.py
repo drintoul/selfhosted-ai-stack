@@ -65,10 +65,11 @@ def effective_run_options(settings: Settings, options) -> dict[str, int]:
     }
 
 
-def build_initial_state(query: str, correlation_id: str, max_loops: int) -> dict[str, Any]:
+def build_initial_state(query: str, correlation_id: str, max_loops: int, collection: str | None = None) -> dict[str, Any]:
     return {
         "query": query,
         "correlation_id": correlation_id,
+        "collection": collection,
         "research_queries": [],
         "planner_status": None,
         "max_loops": max_loops,
@@ -164,7 +165,7 @@ class RunRegistry:
             )
             return list(await cursor.fetchall())
 
-    async def execute(self, run_id: str, *, query: str, correlation_id: str, thread_id: str, options: dict[str, int], resume: bool) -> None:
+    async def execute(self, run_id: str, *, query: str, correlation_id: str, thread_id: str, options: dict[str, int], resume: bool, collection: str | None = None) -> None:
         """Stream one run to completion, persisting progress and the final result."""
         assert self.semaphore is not None
         async with self.semaphore:
@@ -192,7 +193,7 @@ class RunRegistry:
                 checkpointer=self.checkpointer,
             )
             config = {"configurable": {"thread_id": thread_id}}
-            stream_input = None if resume else build_initial_state(query, correlation_id, options["max_loops"])
+            stream_input = None if resume else build_initial_state(query, correlation_id, options["max_loops"], collection)
             final_state: dict[str, Any] | None = None
             try:
                 async for state in graph.astream(stream_input, config=config, stream_mode="values"):
@@ -244,7 +245,7 @@ class RunRegistry:
         options = effective_run_options(self.settings, payload.options)
         await self.insert_run(run_id=run_id, payload=payload, thread_id=thread_id, options=options)
         task = asyncio.create_task(
-            self.execute(run_id, query=payload.query, correlation_id=payload.correlation_id, thread_id=thread_id, options=options, resume=False)
+            self.execute(run_id, query=payload.query, correlation_id=payload.correlation_id, thread_id=thread_id, options=options, resume=False, collection=payload.collection)
         )
         self.tasks[run_id] = task
         task.add_done_callback(lambda _: self.tasks.pop(run_id, None))

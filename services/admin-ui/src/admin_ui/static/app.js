@@ -638,6 +638,7 @@ $('#ingest-form').addEventListener('submit',async event=>{
   const form=event.target,data=fields(form);
   const payload={thread_id:data.thread_id};
   if(!payload.thread_id) delete payload.thread_id;
+  if(data.collection) payload.collection=data.collection;
   if(form.source_type.value==='url') payload.source_url=data.source_url; else payload.text=data.text;
   if(!payload.text&&!payload.source_url){renderIngestFailure(new Error('enter text or a source URL for the selected source type'));return}
   resetIngestOutput();
@@ -692,10 +693,61 @@ function renderSearchResults(result){
     </details>`;
   }).join('');
 }
+$('#answer-submit').addEventListener('click',async()=>{
+  const form=document.getElementById('search-form');
+  const data=fields(form);
+  if(!data.query){byId('answer-body').textContent='enter a query first';revealOutput('answer-body',true);return}
+  const payload={query:data.query,limit:Number(data.limit||5)};
+  if(data.score_threshold) payload.score_threshold=Number(data.score_threshold);
+  if(data.collection) payload.collection=data.collection;
+  byId('answer-meta').textContent='asking…';
+  byId('answer-body').innerHTML='<p class="empty-state">Retrieving excerpts and synthesizing answer…</p>';
+  revealOutput('answer-body',true);
+  try{
+    const result=await api('/api/rag/answer',{method:'POST',body:fmt(payload)});
+    const cited=escapeHtml(result.answer||'').replace(/\s?\[(\d+)\]/g,'');
+    const seen=new Map();
+    for(const h of result.hits||[]){
+      const meta=h.metadata||{};
+      const url=meta.source_url||'';
+      const key=url||meta.content_hash||'unknown';
+      if(!seen.has(key)) seen.set(key,{url,title:meta.title||'',hash:(meta.content_hash||'').slice(0,10)});
+    }
+    const citations=[...seen.values()].map(doc=>{
+      if(doc.url) return `<div class="citation-row"><span class="citation-plain" title="${escapeHtml(doc.url)}">${escapeHtml(doc.url)}</span></div>`;
+      return `<div class="citation-row"><span>${escapeHtml(doc.title||`text document ${doc.hash}`)}</span></div>`;
+    }).join('');
+    const plainSources=[...seen.values()].map(doc=>doc.url||doc.title||`text document ${doc.hash}`);
+    const cleanAnswer=(result.answer||'').replace(/\s?\[\d+\]/g,'');
+    const clipboardText=cleanAnswer+(plainSources.length?'\n\nSources:\n'+plainSources.join('\n'):'');
+    byId('answer-body').innerHTML=`<div class="answer-copy-row"><button id="answer-copy" type="button" class="ghost mini">Copy</button></div><div class="answer-text">${cited}</div>`+
+      (citations?`<div class="citation-list"><div class="citation-heading">Sources</div>${citations}</div>`:'');
+    byId('answer-copy').addEventListener('click',async ev=>{
+      const btn=ev.currentTarget;
+      try{
+        await navigator.clipboard.writeText(clipboardText);
+        btn.textContent='Copied';
+      }catch{
+        const ta=document.createElement('textarea');
+        ta.value=clipboardText; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove();
+        btn.textContent='Copied';
+      }
+      setTimeout(()=>{btn.textContent='Copy'},1500);
+    });
+    byId('answer-meta').textContent=(result.model||'synthesizer')+' · '+(result.hits||[]).length+' excerpts';
+    renderSearchResults(result);
+  }catch(error){
+    byId('answer-body').innerHTML=`<p class="error">${escapeHtml(error.message||String(error))}</p>`;
+    byId('answer-meta').textContent='error';
+  }
+});
+
 $('#search-form').addEventListener('submit',async event=>{
   event.preventDefault();
   const data=fields(event.target),payload={query:data.query,limit:Number(data.limit||5)};
   if(data.score_threshold) payload.score_threshold=Number(data.score_threshold);
+  if(data.collection) payload.collection=data.collection;
   const operation=beginOperation('search',payload,'embedding query and searching vectors','Search waits for query embedding plus the Qdrant lookup. Result accordions show chunk text first; provenance metadata remains collapsed inside each hit.');
   try{
     const result=await api('/api/rag/query',{method:'POST',body:fmt(payload)});
@@ -709,7 +761,7 @@ $('#search-form').addEventListener('submit',async event=>{
 
 function renderStatusPills(health,status){
   const gateway=status.gateway||{},rag=status.rag||{};
-  const collection=rag.collection||'harness_documents';
+  const collection=rag.collection||'default_collection';
   const vector=`points_count ${rag.points_count??'—'} / ${rag.vector_size??'—'} / ${rag.distance??'—'}`;
   $('#status-pills').innerHTML=[
     pill('/healthz',health.status==='ok'?'ok':'error',health.status==='ok'?'ok':'bad'),
@@ -737,7 +789,8 @@ function renderCollectionPills(status){
 async function refreshCollection(){
   $('#collection-status').textContent='Loading…'; $('#collection-pills').innerHTML=pill('collection','loading','warn');
   try{
-    const status=await api('/api/rag/status');
+    const name=(byId('collection-name')?.value||'').trim();
+    const status=await api('/api/rag/status'+(name?`?collection=${encodeURIComponent(name)}`:''));
     renderCollectionPills(status); show($('#collection-status'),status);
   }catch(error){
     $('#collection-pills').innerHTML=pill('collection','error','bad'); show($('#collection-status'),`Error: ${error.message}`);
@@ -794,6 +847,7 @@ async function refreshAudit(){
 }
 $('#status-refresh').addEventListener('click',refreshStatus);
 $('#collection-refresh').addEventListener('click',refreshCollection);
+$('#collection-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();refreshCollection();}});
 $('#audit-refresh').addEventListener('click',refreshAudit);
 $('#checkpoint-form').addEventListener('submit',async event=>{
   event.preventDefault();
@@ -801,4 +855,8 @@ $('#checkpoint-form').addEventListener('submit',async event=>{
   try{renderCheckpoint(await api(`/api/checkpoints/${encodeURIComponent(event.target.thread_id.value.trim())}`))}catch(error){renderCheckpointFailure(error)}
 });
 
-document.addEventListener('DOMContentLoaded',()=>{loadLangfuseStatus()});
+document.addEventListener('DOMContentLoaded',()=>{
+  loadLangfuseStatus();
+  const qdrantNav=byId('nav-qdrant');
+  if(qdrantNav) qdrantNav.href=`${location.protocol}//${location.hostname}:18084/dashboard`;
+});

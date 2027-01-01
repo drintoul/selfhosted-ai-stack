@@ -46,7 +46,7 @@ class FakeVectorAdapter(VectorAdapter):
             correlation_id=request.correlation_id,
         )
 
-    async def collection_status(self, correlation_id=None):
+    async def collection_status(self, correlation_id=None, collection=None):
         return VectorCollectionStatus(
             collection=COLLECTION,
             exists=bool(self.points),
@@ -56,10 +56,10 @@ class FakeVectorAdapter(VectorAdapter):
             correlation_id=correlation_id,
         )
 
-    async def get_point_payloads(self, ids, correlation_id=None):
+    async def get_point_payloads(self, ids, correlation_id=None, collection=None):
         return {point_id: self.points[point_id] for point_id in ids if point_id in self.points}
 
-    async def delete_point_ids(self, ids, correlation_id=None):
+    async def delete_point_ids(self, ids, correlation_id=None, collection=None):
         self.deleted_id_batches.append(list(ids))
         for point_id in ids:
             self.points.pop(point_id, None)

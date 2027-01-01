@@ -17,6 +17,7 @@ class VectorDocument(ContractModel):
 
 class VectorUpsertRequest(ContractModel):
     contract_version: Literal["v1"] = "v1"
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     documents: list[VectorDocument] = Field(min_length=1, max_length=128)
     correlation_id: str | None = Field(default=None, max_length=128)
 
@@ -31,6 +32,7 @@ class VectorUpsertResponse(ContractModel):
 
 class VectorSearchRequest(ContractModel):
     contract_version: Literal["v1"] = "v1"
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     query: str = Field(min_length=1, max_length=8192)
     limit: int = Field(ge=1, le=50)
     score_threshold: float | None = Field(default=None, ge=0, le=1)
@@ -65,6 +67,7 @@ class VectorCollectionStatus(ContractModel):
 
 class VectorDeleteRequest(ContractModel):
     contract_version: Literal["v1"] = "v1"
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     selector: dict[str, str] = Field(min_length=1, max_length=8)
     correlation_id: str | None = Field(default=None, max_length=128)
 

@@ -114,6 +114,9 @@ def build_live_adapters(settings: Settings) -> LiveAdapters:
         max_retries=settings.qdrant_max_retries,
         retry_backoff_ms=settings.qdrant_retry_backoff_ms,
         correlation_id_header=settings.harness_correlation_id_header,
+        rerank_enabled=settings.rag_rerank_enabled,
+        rerank_model=settings.rag_rerank_model,
+        rerank_candidate_multiplier=settings.rag_rerank_candidate_multiplier,
     )
 
     return LiveAdapters(

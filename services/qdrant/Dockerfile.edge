@@ -1,0 +1,7 @@
+ARG PYTHON_IMAGE
+FROM ${PYTHON_IMAGE}
+RUN groupadd --gid 10001 edge && useradd --uid 10001 --gid edge --home-dir /tmp --shell /usr/sbin/nologin edge
+WORKDIR /app
+COPY edge.py ./edge.py
+USER edge
+CMD ["python", "-m", "edge"]

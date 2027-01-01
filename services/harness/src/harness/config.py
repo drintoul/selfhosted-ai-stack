@@ -72,6 +72,9 @@ class Settings(BaseSettings):
     qdrant_base_url: str
     qdrant_api_key: str
     qdrant_collection: str
+    rag_rerank_enabled: bool = True
+    rag_rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
+    rag_rerank_candidate_multiplier: int = 4
     qdrant_distance: str
     qdrant_connect_timeout_ms: int
     qdrant_read_timeout_ms: int

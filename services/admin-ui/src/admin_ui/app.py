@@ -1,3 +1,4 @@
+import re
 import uuid
 from urllib.parse import urlencode
 
@@ -167,11 +168,23 @@ async def rag_query(payload: RagQueryRequest, request: Request):
     return await upstream_json(request, "POST", "/v1/rag/query", body, correlation_id)
 
 
-@router.get("/api/rag/status")
-async def rag_status(request: Request):
+@router.post("/api/rag/answer")
+async def rag_answer(payload: RagQueryRequest, request: Request):
     rate_limit(request)
+    correlation_id = correlation_for(payload, request)
+    body = payload.model_dump(mode="json", exclude_none=True)
+    body["correlation_id"] = correlation_id
+    return await upstream_json(request, "POST", "/v1/rag/answer", body, correlation_id)
+
+
+@router.get("/api/rag/status")
+async def rag_status(request: Request, collection: str | None = None):
+    rate_limit(request)
+    if collection is not None and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]{0,127}", collection):
+        raise HTTPException(status_code=422, detail="collection name format is invalid")
     correlation_id = correlation_for(None, request)
-    return await upstream_json(request, "GET", "/v1/rag/status", None, correlation_id)
+    path = "/v1/rag/status" + (f"?collection={collection}" if collection else "")
+    return await upstream_json(request, "GET", path, None, correlation_id)
 
 
 @router.get("/api/checkpoints/{thread_id}")

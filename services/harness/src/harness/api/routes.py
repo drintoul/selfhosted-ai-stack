@@ -16,6 +16,8 @@ from harness.policy.budgets import BudgetExceeded, ExecutionBudget
 from harness.policy.tools import ToolNotAllowedError
 from harness.contracts.v1.rag import (
     CheckpointAuditResponse,
+    RagAnswerRequest,
+    RagAnswerResponse,
     RagDeleteRequest,
     RagDeleteResponse,
     RagIngestRequest,
@@ -25,7 +27,7 @@ from harness.contracts.v1.rag import (
     RagStatusResponse,
 )
 from harness.persistence.audit import query_audit_events, write_audit_event
-from harness.rag.pipeline import RagPipelineError, collection_status, delete_documents, ingest_document, query_documents
+from harness.rag.pipeline import RagPipelineError, answer_documents, collection_status, delete_documents, ingest_document, query_documents
 from harness.smoke import run_smoke
 
 logger = logging.getLogger(__name__)
@@ -145,6 +147,7 @@ async def invoke_smoke_graph(payload: SmokeInvokeRequest, request: Request) -> S
         correlation_id=payload.correlation_id,
         thread_id=thread_id,
         settings=settings,
+        collection=payload.collection,
         search_adapter=request.app.state.search_adapter,
         scraper_adapter=request.app.state.scraper_adapter,
         browser_adapter=request.app.state.browser_adapter,
@@ -308,6 +311,37 @@ async def rag_query(payload: RagQueryRequest, request: Request) -> RagQueryRespo
     return result
 
 
+@router.post("/v1/rag/answer", response_model=RagAnswerResponse)
+async def rag_answer(payload: RagAnswerRequest, request: Request) -> RagAnswerResponse:
+    correlation_id = canonical_correlation_id(payload.correlation_id)
+    try:
+        result = await answer_documents(
+            payload,
+            vector_adapter=request.app.state.vector_adapter,
+            inference_adapter=request.app.state.inference_adapter,
+            correlation_id=correlation_id,
+        )
+    except RagPipelineError as exc:
+        await record_audit_event(
+            request,
+            event_type="rag_answer",
+            correlation_id=correlation_id,
+            thread_id=None,
+            status="error",
+            metadata={"limit": payload.limit},
+        )
+        raise rag_http_error(exc) from exc
+    await record_audit_event(
+        request,
+        event_type="rag_answer",
+        correlation_id=correlation_id,
+        thread_id=None,
+        status=result.status,
+        metadata={"limit": payload.limit, "hit_count": len(result.hits)},
+    )
+    return result
+
+
 @router.post("/v1/rag/delete", response_model=RagDeleteResponse)
 async def rag_delete(payload: RagDeleteRequest, request: Request) -> RagDeleteResponse:
     correlation_id = canonical_correlation_id(payload.correlation_id)
@@ -335,9 +369,9 @@ async def rag_delete(payload: RagDeleteRequest, request: Request) -> RagDeleteRe
 
 
 @router.get("/v1/rag/status", response_model=RagStatusResponse)
-async def rag_status(request: Request) -> RagStatusResponse:
+async def rag_status(request: Request, collection: str | None = Query(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")) -> RagStatusResponse:
     try:
-        return await collection_status(vector_adapter=request.app.state.vector_adapter, correlation_id=current_correlation_id())
+        return await collection_status(vector_adapter=request.app.state.vector_adapter, correlation_id=current_correlation_id(), collection=collection)
     except RagPipelineError as exc:
         raise rag_http_error(exc) from exc
 

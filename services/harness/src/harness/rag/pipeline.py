@@ -6,11 +6,15 @@ from pydantic import ValidationError
 
 from harness.adapters.base import AdapterError
 from harness.adapters.browser import BrowserAdapter
+from harness.adapters.inference import InferenceAdapter
 from harness.adapters.scraper import ScraperAdapter
 from harness.adapters.vector import VectorAdapter
 from harness.config import Settings
 from harness.contracts.v1.browser import BrowserRenderRequest
+from harness.contracts.v1.inference import InferenceMessage, InferenceRequest, ModelRole
 from harness.contracts.v1.rag import (
+    RagAnswerRequest,
+    RagAnswerResponse,
     RagDeleteRequest,
     RagDeleteResponse,
     RagIngestRequest,
@@ -162,18 +166,19 @@ async def ingest_document(
         # identity, while URL documents intentionally overwrite in place per URL.
         source_identity = f"text-content:{content_hash}"
 
+    collection = payload.collection or settings.qdrant_collection
     try:
         chunks, point_ids = build_chunk_records(
             canonical_text=canonical_text,
             source_identity=source_identity,
-            collection=settings.qdrant_collection,
+            collection=collection,
             settings=settings,
         )
     except ChunkingError as exc:
         raise RagPipelineError(str(exc), status_code=422) from exc
 
     try:
-        existing_payloads = await vector_adapter.get_point_payloads(point_ids, correlation_id=correlation_id)
+        existing_payloads = await vector_adapter.get_point_payloads(point_ids, correlation_id=correlation_id, collection=collection)
     except AdapterError as exc:
         raise RagPipelineError("rag vector existence check failed") from exc
 
@@ -210,7 +215,7 @@ async def ingest_document(
                 }
                 documents.append(VectorDocument(id=uuid.UUID(point_id), text=chunk, metadata=provenance))
             upsert_response = await vector_adapter.upsert_texts(
-                VectorUpsertRequest(documents=documents, correlation_id=correlation_id)
+                VectorUpsertRequest(documents=documents, correlation_id=correlation_id, collection=collection)
             )
             upserted_count = upsert_response.upserted_count
 
@@ -218,17 +223,17 @@ async def ingest_document(
         # slots after a successful overwrite so a shorter replacement cannot
         # leave stale chunks behind. Missing IDs are deleted idempotently.
         tail_ids = [
-            str(deterministic_point_id(settings.qdrant_collection, source_identity, index))
+            str(deterministic_point_id(collection, source_identity, index))
             for index in range(len(chunks), settings.rag_max_chunks)
         ]
         if tail_ids:
-            await vector_adapter.delete_point_ids(tail_ids, correlation_id=correlation_id)
+            await vector_adapter.delete_point_ids(tail_ids, correlation_id=correlation_id, collection=collection)
     except AdapterError as exc:
         raise RagPipelineError("rag vector write failed") from exc
 
     return RagIngestResponse(
         status="ok",
-        collection=settings.qdrant_collection,
+        collection=collection,
         correlation_id=correlation_id,
         thread_id=thread_id,
         source_type=source_type,
@@ -257,6 +262,7 @@ async def query_documents(
                 limit=payload.limit,
                 score_threshold=payload.score_threshold,
                 correlation_id=correlation_id,
+                collection=payload.collection,
             )
         )
     except AdapterError as exc:
@@ -287,7 +293,7 @@ async def delete_documents(
         selector["source_url"] = str(payload.source_url)
     try:
         response = await vector_adapter.delete_by_metadata(
-            VectorDeleteRequest(selector=selector, correlation_id=correlation_id)
+            VectorDeleteRequest(selector=selector, correlation_id=correlation_id, collection=payload.collection)
         )
     except AdapterError as exc:
         raise RagPipelineError("rag vector delete failed") from exc
@@ -303,9 +309,10 @@ async def collection_status(
     *,
     vector_adapter: VectorAdapter,
     correlation_id: str,
+    collection: str | None = None,
 ) -> RagStatusResponse:
     try:
-        response = await vector_adapter.collection_status(correlation_id=correlation_id)
+        response = await vector_adapter.collection_status(correlation_id=correlation_id, collection=collection)
     except AdapterError as exc:
         raise RagPipelineError("rag vector status failed") from exc
     return RagStatusResponse(
@@ -316,4 +323,78 @@ async def collection_status(
         vector_size=response.vector_size,
         distance=response.distance,
         correlation_id=correlation_id,
+    )
+
+_ANSWER_SYSTEM_PROMPT = (
+    "You answer questions using only the numbered knowledge base excerpts provided. "
+    "Rules: cite every factual claim with [n] referring to the excerpt number it came from; "
+    "if the excerpts do not contain the answer, say exactly that the knowledge base does not cover it — never invent or extrapolate; "
+    "restate concrete numbers, dates, thresholds, and quantities with their citations rather than compressing them away; "
+    "be concise: a short answer with precise citations beats a long vague one."
+)
+
+
+async def answer_documents(
+    payload: RagAnswerRequest,
+    *,
+    vector_adapter: VectorAdapter,
+    inference_adapter: InferenceAdapter,
+    correlation_id: str,
+) -> RagAnswerResponse:
+    """Retrieve-then-synthesize: answer a question from knowledge base chunks only.
+
+    No web search, no agent loop — one retrieval pass (with reranking when
+    enabled) and one synthesis call with strict citation requirements.
+    """
+    try:
+        response = await vector_adapter.search_text(
+            VectorSearchRequest(
+                query=payload.query,
+                limit=payload.limit,
+                score_threshold=payload.score_threshold,
+                correlation_id=correlation_id,
+                collection=payload.collection,
+            )
+        )
+    except AdapterError as exc:
+        raise RagPipelineError("rag vector query failed") from exc
+
+    hits = [
+        RagSearchHit(id=hit.id, score=hit.score, text=hit.text, metadata=hit.metadata)
+        for hit in response.hits
+    ]
+    if not hits:
+        return RagAnswerResponse(
+            status="ok",
+            collection=response.collection,
+            correlation_id=correlation_id,
+            answer="The knowledge base does not contain any excerpts relevant to this question.",
+            hits=[],
+            model=None,
+        )
+
+    excerpts = "\n\n".join(f"[{index}] {hit.text}" for index, hit in enumerate(hits, start=1))
+    try:
+        generation = await inference_adapter.generate(
+            InferenceRequest(
+                role=ModelRole.SYNTHESIZER,
+                messages=[
+                    InferenceMessage(role="system", content=_ANSWER_SYSTEM_PROMPT),
+                    InferenceMessage(role="user", content=f"Question: {payload.query}\n\nExcerpts:\n{excerpts}"),
+                ],
+                max_tokens=1024,
+                temperature=0.1,
+                correlation_id=correlation_id,
+            )
+        )
+    except AdapterError as exc:
+        raise RagPipelineError("rag answer synthesis failed") from exc
+
+    return RagAnswerResponse(
+        status="ok",
+        collection=response.collection,
+        correlation_id=correlation_id,
+        answer=generation.content.strip(),
+        hits=hits,
+        model=generation.model,
     )

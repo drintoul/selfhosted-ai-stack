@@ -90,7 +90,10 @@ def test_upsert_embeds_infers_dimensions_creates_collection_and_propagates_corre
     assert inference.requests[0].role.value == "embeddings"
     assert [request.method for request in seen] == ["GET", "PUT", "PUT"]
     create_payload = json.loads(seen[1].content)
-    assert create_payload == {"vectors": {"size": 2, "distance": "Cosine"}}
+    assert create_payload == {
+        "vectors": {"size": 2, "distance": "Cosine", "on_disk": True},
+        "quantization_config": {"scalar": {"type": "int8", "quantile": 0.99, "always_ram": True}},
+    }
     points_payload = json.loads(seen[2].content)
     point = points_payload["points"][0]
     assert point["id"] == response.ids[0]

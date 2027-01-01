@@ -48,6 +48,9 @@ class QdrantVectorAdapter(VectorAdapter):
         retry_backoff_ms: int,
         correlation_id_header: str,
         client: httpx.AsyncClient | None = None,
+        rerank_enabled: bool = False,
+        rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2",
+        rerank_candidate_multiplier: int = 4,
     ) -> None:
         self._validate_base_url(base_url)
         if not api_key.strip():
@@ -68,6 +71,9 @@ class QdrantVectorAdapter(VectorAdapter):
         self.max_retries = max_retries
         self.retry_backoff_ms = retry_backoff_ms
         self.correlation_id_header = correlation_id_header
+        self.rerank_enabled = rerank_enabled
+        self.rerank_model = rerank_model
+        self.rerank_candidate_multiplier = max(1, min(10, rerank_candidate_multiplier))
         self._client = client or httpx.AsyncClient(base_url=base_url, timeout=timeout)
         self._owns_client = client is None
 
@@ -168,17 +174,26 @@ class QdrantVectorAdapter(VectorAdapter):
             raise QdrantVectorError("document metadata must normalize to an object")
         return decoded
 
-    def _collection_path(self) -> str:
-        return f"/collections/{quote(self.collection, safe='')}"
+    def _collection_path(self, collection: str) -> str:
+        return f"/collections/{quote(collection, safe='')}"
 
-    async def _ensure_collection(self, dimensions: int, correlation_id: str) -> None:
-        existing = await self._request_json("GET", self._collection_path(), correlation_id=correlation_id, allow_not_found=True)
+    def _resolve_collection(self, requested: str | None) -> str:
+        collection = requested or self.collection
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]{0,127}", collection):
+            raise QdrantVectorError("collection must be a safe Qdrant collection name")
+        return collection
+
+    async def _ensure_collection(self, collection: str, dimensions: int, correlation_id: str) -> None:
+        existing = await self._request_json("GET", self._collection_path(collection), correlation_id=correlation_id, allow_not_found=True)
         if existing is None:
             await self._request_json(
                 "PUT",
-                self._collection_path(),
+                self._collection_path(collection),
                 correlation_id=correlation_id,
-                payload={"vectors": {"size": dimensions, "distance": self.distance}},
+                payload={
+                    "vectors": {"size": dimensions, "distance": self.distance, "on_disk": True},
+                    "quantization_config": {"scalar": {"type": "int8", "quantile": 0.99, "always_ram": True}},
+                },
             )
             return
 
@@ -197,13 +212,14 @@ class QdrantVectorAdapter(VectorAdapter):
 
     async def upsert_texts(self, request: VectorUpsertRequest) -> VectorUpsertResponse:
         correlation_id = self._effective_correlation_id(request.correlation_id)
+        collection = self._resolve_collection(request.collection)
         inputs = [document.text for document in request.documents]
         normalized_metadata = [self._normalized_metadata(document.metadata) for document in request.documents]
         if any("text" in metadata for metadata in normalized_metadata):
             raise QdrantVectorError("document metadata key 'text' is reserved")
         embeddings, _embedding_load_ms = await self._embed(inputs, correlation_id)
         dimensions = self._validate_embeddings(embeddings, len(inputs))
-        await self._ensure_collection(dimensions, correlation_id)
+        await self._ensure_collection(collection, dimensions, correlation_id)
 
         ids: list[str] = []
         points: list[dict[str, Any]] = []
@@ -223,7 +239,7 @@ class QdrantVectorAdapter(VectorAdapter):
 
         data = await self._request_json(
             "PUT",
-            f"{self._collection_path()}/points",
+            f"{self._collection_path(collection)}/points",
             correlation_id=correlation_id,
             payload={"points": points},
             params={"wait": "true"},
@@ -233,7 +249,7 @@ class QdrantVectorAdapter(VectorAdapter):
             raise QdrantVectorError("qdrant upsert response was not completed")
         try:
             return VectorUpsertResponse(
-                collection=self.collection,
+                collection=collection,
                 upserted_count=len(points),
                 ids=ids,
                 correlation_id=correlation_id,
@@ -243,11 +259,15 @@ class QdrantVectorAdapter(VectorAdapter):
 
     async def search_text(self, request: VectorSearchRequest) -> VectorSearchResponse:
         correlation_id = self._effective_correlation_id(request.correlation_id)
+        collection = self._resolve_collection(request.collection)
         embeddings, embedding_load_ms = await self._embed([request.query], correlation_id)
         self._validate_embeddings(embeddings, 1)
+        fetch_limit = request.limit
+        if self.rerank_enabled:
+            fetch_limit = min(100, request.limit * self.rerank_candidate_multiplier)
         payload: dict[str, Any] = {
             "vector": embeddings[0],
-            "limit": request.limit,
+            "limit": fetch_limit,
             "with_payload": True,
             "with_vector": False,
         }
@@ -256,7 +276,7 @@ class QdrantVectorAdapter(VectorAdapter):
 
         data = await self._request_json(
             "POST",
-            f"{self._collection_path()}/points/search",
+            f"{self._collection_path(collection)}/points/search",
             correlation_id=correlation_id,
             payload=payload,
         )
@@ -283,7 +303,13 @@ class QdrantVectorAdapter(VectorAdapter):
                         metadata=metadata,
                     )
                 )
-            return VectorSearchResponse(collection=self.collection, hits=hits, embedding_load_duration_ms=embedding_load_ms, correlation_id=correlation_id)
+            if self.rerank_enabled:
+                from harness.rag.rerank import rerank_hits
+
+                reranked = await rerank_hits(request.query, hits, model_name=self.rerank_model, correlation_id=correlation_id)
+                if reranked is not None:
+                    hits = reranked[: request.limit]
+            return VectorSearchResponse(collection=collection, hits=hits, embedding_load_duration_ms=embedding_load_ms, correlation_id=correlation_id)
         except (KeyError, TypeError, ValueError, ValidationError) as exc:
             raise QdrantVectorError("qdrant search response failed contract validation") from exc
 
@@ -305,17 +331,18 @@ class QdrantVectorAdapter(VectorAdapter):
         except ValidationError as exc:
             raise QdrantVectorError("qdrant delete response failed contract validation") from exc
 
-    async def collection_status(self, correlation_id: str | None = None) -> VectorCollectionStatus:
+    async def collection_status(self, correlation_id: str | None = None, collection: str | None = None) -> VectorCollectionStatus:
         effective_correlation_id = self._effective_correlation_id(correlation_id)
+        collection = self._resolve_collection(collection)
         data = await self._request_json(
             "GET",
-            self._collection_path(),
+            self._collection_path(collection),
             correlation_id=effective_correlation_id,
             allow_not_found=True,
         )
         if data is None:
             return VectorCollectionStatus(
-                collection=self.collection,
+                collection=collection,
                 exists=False,
                 points_count=None,
                 vector_size=None,
@@ -334,7 +361,7 @@ class QdrantVectorAdapter(VectorAdapter):
         if points_count is not None and (not isinstance(points_count, int) or isinstance(points_count, bool) or points_count < 0):
             raise QdrantVectorError("qdrant collection status response has invalid points_count")
         return VectorCollectionStatus(
-            collection=self.collection,
+            collection=collection,
             exists=True,
             points_count=points_count,
             vector_size=vector_size,
@@ -342,12 +369,13 @@ class QdrantVectorAdapter(VectorAdapter):
             correlation_id=effective_correlation_id,
         )
 
-    async def get_point_payloads(self, ids: list[str], correlation_id: str | None = None) -> dict[str, dict[str, Any]]:
+    async def get_point_payloads(self, ids: list[str], correlation_id: str | None = None, collection: str | None = None) -> dict[str, dict[str, Any]]:
         self._validate_point_ids(ids)
         effective_correlation_id = self._effective_correlation_id(correlation_id)
+        collection = self._resolve_collection(collection)
         data = await self._request_json(
             "POST",
-            f"{self._collection_path()}/points",
+            f"{self._collection_path(collection)}/points",
             correlation_id=effective_correlation_id,
             payload={"ids": ids, "with_payload": True, "with_vector": False},
             allow_not_found=True,
@@ -368,22 +396,24 @@ class QdrantVectorAdapter(VectorAdapter):
             payloads[point_id] = payload
         return payloads
 
-    async def delete_point_ids(self, ids: list[str], correlation_id: str | None = None) -> VectorDeleteResponse:
+    async def delete_point_ids(self, ids: list[str], correlation_id: str | None = None, collection: str | None = None) -> VectorDeleteResponse:
         effective_correlation_id = self._effective_correlation_id(correlation_id)
+        collection = self._resolve_collection(collection)
         if not ids:
-            return VectorDeleteResponse(collection=self.collection, status="completed", correlation_id=effective_correlation_id)
+            return VectorDeleteResponse(collection=collection, status="completed", correlation_id=effective_correlation_id)
         self._validate_point_ids(ids)
         data = await self._request_json(
             "POST",
-            f"{self._collection_path()}/points/delete",
+            f"{self._collection_path(collection)}/points/delete",
             correlation_id=effective_correlation_id,
             payload={"points": ids},
             params={"wait": "true"},
         )
-        return self._completed_delete_response(self.collection, data, effective_correlation_id)
+        return self._completed_delete_response(collection, data, effective_correlation_id)
 
     async def delete_by_metadata(self, request: VectorDeleteRequest) -> VectorDeleteResponse:
         correlation_id = self._effective_correlation_id(request.correlation_id)
+        collection = self._resolve_collection(request.collection)
         must = []
         for key, value in sorted(request.selector.items()):
             if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,63}", key):
@@ -393,9 +423,9 @@ class QdrantVectorAdapter(VectorAdapter):
             must.append({"key": key, "match": {"value": value}})
         data = await self._request_json(
             "POST",
-            f"{self._collection_path()}/points/delete",
+            f"{self._collection_path(collection)}/points/delete",
             correlation_id=correlation_id,
             payload={"filter": {"must": must}},
             params={"wait": "true"},
         )
-        return self._completed_delete_response(self.collection, data, correlation_id)
+        return self._completed_delete_response(collection, data, correlation_id)

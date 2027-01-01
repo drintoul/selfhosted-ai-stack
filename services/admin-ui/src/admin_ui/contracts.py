@@ -11,6 +11,7 @@ class ContractModel(BaseModel):
 
 
 class RunRequest(ContractModel):
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     query: str = Field(min_length=1, max_length=512)
     thread_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=_SAFE_ID.pattern)
     correlation_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=_SAFE_ID.pattern)
@@ -27,6 +28,7 @@ class RunSubmitRequest(RunRequest):
 
 
 class RagIngestRequest(ContractModel):
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     text: str | None = Field(default=None, min_length=1, max_length=200000)
     source_url: str | None = Field(default=None, min_length=8, max_length=2048)
     thread_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=_SAFE_ID.pattern)
@@ -41,6 +43,7 @@ class RagIngestRequest(ContractModel):
 
 
 class RagQueryRequest(ContractModel):
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     query: str = Field(min_length=1, max_length=512)
     limit: int = Field(default=5, ge=1, le=20)
     score_threshold: float | None = Field(default=None, ge=0.0, le=1.0)

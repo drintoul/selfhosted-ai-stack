@@ -6,7 +6,8 @@ from pathlib import Path
 import httpx
 import uvicorn
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
+import hashlib
 from fastapi.staticfiles import StaticFiles
 
 from admin_ui.app import router
@@ -55,7 +56,13 @@ def create_app(settings: Settings, gateway_client_factory=build_gateway_client) 
 
     @app.get("/", include_in_schema=False)
     def index():
-        return FileResponse(STATIC_DIR / "index.html")
+        # Inject content-hash version params so browsers always fetch fresh
+        # assets after a deploy, regardless of cache state.
+        html = (STATIC_DIR / "index.html").read_text()
+        for asset in ("app.js", "styles.css"):
+            digest = hashlib.sha256((STATIC_DIR / asset).read_bytes()).hexdigest()[:12]
+            html = html.replace(f"/static/{asset}", f"/static/{asset}?v={digest}")
+        return HTMLResponse(html)
 
     return app
 

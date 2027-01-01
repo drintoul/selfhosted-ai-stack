@@ -29,6 +29,7 @@ SafeOptionalId = str | None
 
 class RagIngestRequest(ContractModel):
     contract_version: Literal["v1"] = "v1"
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     text: str | None = Field(default=None, min_length=1, max_length=200000)
     source_url: AnyHttpUrl | None = None
     thread_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=_SAFE_ID_PATTERN)
@@ -74,6 +75,7 @@ class RagIngestResponse(ContractModel):
 
 class RagQueryRequest(ContractModel):
     contract_version: Literal["v1"] = "v1"
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     query: str = Field(min_length=1, max_length=8192)
     limit: int = Field(default=5, ge=1, le=50)
     score_threshold: float | None = Field(default=None, ge=0, le=1)
@@ -98,6 +100,7 @@ class RagQueryResponse(ContractModel):
 
 class RagDeleteRequest(ContractModel):
     contract_version: Literal["v1"] = "v1"
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     content_hash: str | None = Field(default=None, pattern=_SHA256_PATTERN)
     thread_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=_SAFE_ID_PATTERN)
     source_url: AnyHttpUrl | None = None
@@ -140,3 +143,21 @@ class CheckpointAuditResponse(ContractModel):
     latest_checkpoint_id: str | None = Field(default=None, max_length=128)
     channels: list[str] = Field(default_factory=list, max_length=128)
     correlation_id: str = Field(min_length=1, max_length=128)
+
+class RagAnswerRequest(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
+    query: str = Field(min_length=1, max_length=8192)
+    limit: int = Field(default=5, ge=1, le=20)
+    score_threshold: float | None = Field(default=None, ge=0, le=1)
+    correlation_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=_SAFE_ID_PATTERN)
+
+
+class RagAnswerResponse(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    status: Literal["ok"]
+    collection: str
+    correlation_id: str
+    answer: str
+    hits: list[RagSearchHit]
+    model: str | None = None

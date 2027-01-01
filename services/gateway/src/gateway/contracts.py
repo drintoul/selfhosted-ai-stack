@@ -86,6 +86,7 @@ class RunSubmitOptions(ContractModel):
 
 
 class RunSubmitRequest(ContractModel):
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     query: str = Field(min_length=1, max_length=512)
     thread_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=_SAFE_ID_PATTERN)
     correlation_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=_SAFE_ID_PATTERN)
@@ -113,6 +114,7 @@ class RunStatusResponse(ContractModel):
 
 
 class RagIngestRequest(ContractModel):
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     text: str | None = Field(default=None, min_length=1, max_length=200000)
     source_url: AnyHttpUrl | None = None
     thread_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=_SAFE_ID_PATTERN)
@@ -157,6 +159,7 @@ class RagIngestResponse(ContractModel):
 
 
 class RagQueryRequest(ContractModel):
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     query: str = Field(min_length=1, max_length=8192)
     limit: int = Field(default=5, ge=1, le=50)
     score_threshold: float | None = Field(default=None, ge=0, le=1)
@@ -179,7 +182,27 @@ class RagQueryResponse(ContractModel):
     hits: list[RagSearchHit] = Field(max_length=50)
 
 
+class RagAnswerRequest(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
+    query: str = Field(min_length=1, max_length=8192)
+    limit: int = Field(default=5, ge=1, le=20)
+    score_threshold: float | None = Field(default=None, ge=0, le=1)
+    correlation_id: str | None = Field(default=None, min_length=8, max_length=128)
+
+
+class RagAnswerResponse(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    status: Literal["ok"]
+    collection: str
+    correlation_id: str
+    answer: str
+    hits: list[RagSearchHit] = Field(max_length=50)
+    model: str | None = None
+
+
 class RagDeleteRequest(ContractModel):
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
     content_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     thread_id: str | None = Field(default=None, min_length=8, max_length=128, pattern=_SAFE_ID_PATTERN)
     source_url: AnyHttpUrl | None = None

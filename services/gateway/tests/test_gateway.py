@@ -72,7 +72,7 @@ def smoke_result(correlation_id="corr-test-0001", thread_id="thread-test-0001"):
 def rag_ingest_result(correlation_id):
     return {
         "status": "ok",
-        "collection": "harness_documents",
+        "collection": "default_collection",
         "correlation_id": correlation_id,
         "thread_id": "rag-thread-0001",
         "source_type": "text",
@@ -91,7 +91,7 @@ def rag_ingest_result(correlation_id):
 def rag_query_result(correlation_id):
     return {
         "status": "ok",
-        "collection": "harness_documents",
+        "collection": "default_collection",
         "correlation_id": correlation_id,
         "hits": [{"id": "point-1", "score": 0.91, "text": "chunk", "metadata": {"content_hash": "a" * 64}}],
     }
@@ -100,7 +100,7 @@ def rag_query_result(correlation_id):
 def rag_status_result(correlation_id):
     return {
         "status": "ok",
-        "collection": "harness_documents",
+        "collection": "default_collection",
         "exists": True,
         "points_count": 3,
         "vector_size": 768,
@@ -178,7 +178,7 @@ class FakeHarnessClient:
         elif path == "/v1/rag/query":
             body = rag_query_result(correlation_id)
         elif path == "/v1/rag/delete":
-            body = {"status": "ok", "collection": "harness_documents", "correlation_id": correlation_id, "delete_status": "completed"}
+            body = {"status": "ok", "collection": "default_collection", "correlation_id": correlation_id, "delete_status": "completed"}
         elif path == "/v1/agent/runs":
             return httpx.Response(202, json=run_submit_result(correlation_id, thread_id=payload.get("thread_id", "thread-test-0001")))
         else:

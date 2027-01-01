@@ -51,7 +51,7 @@ def smoke_output_from_state(state: SmokeGraphState, budget: ExecutionBudget, thr
     )
 
 
-async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings: Settings, search_adapter, scraper_adapter, browser_adapter, inference_adapter, vector_adapter, checkpointer=None, max_loops: int | None = None, max_steps: int | None = None, wall_clock_timeout_ms: int | None = None) -> SmokeRunOutput:
+async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings: Settings, collection: str | None = None, search_adapter, scraper_adapter, browser_adapter, inference_adapter, vector_adapter, checkpointer=None, max_loops: int | None = None, max_steps: int | None = None, wall_clock_timeout_ms: int | None = None) -> SmokeRunOutput:
     effective_max_loops = settings.smoke_max_loops if max_loops is None else max(0, min(4, max_loops))
     budget = ExecutionBudget(
         max_steps=max_steps or settings.policy_max_steps,
@@ -72,6 +72,7 @@ async def run_smoke(*, query: str, correlation_id: str, thread_id: str, settings
     initial_state: SmokeGraphState = {
         "query": query,
         "correlation_id": correlation_id,
+        "collection": collection,
         "research_queries": [],
         "planner_status": None,
         "max_loops": effective_max_loops,

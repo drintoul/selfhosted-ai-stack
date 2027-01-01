@@ -17,6 +17,12 @@ COPY requirements.txt ./
 RUN python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements.txt \
     && python -m pip check
 COPY src/ ./src/
+# Pre-download the default cross-encoder reranker model at build time: runtime
+# networks may not have egress, and the model must be present on first use.
+# A non-default RAG_RERANK_MODEL still downloads at runtime if egress exists.
+ENV FASTEMBED_CACHE_PATH=/opt/fastembed-cache
+RUN python -c "from fastembed.rerank.cross_encoder import TextCrossEncoder; TextCrossEncoder(model_name='Xenova/ms-marco-MiniLM-L-6-v2')" \
+    && chmod -R a+rX /opt/fastembed-cache
 USER 10001:10001
 CMD ["python", "-m", "harness.main"]
 
