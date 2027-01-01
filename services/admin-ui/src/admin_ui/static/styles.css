@@ -29,6 +29,7 @@ button.ghost{background:transparent;padding:.35rem .55rem}
 .brand{min-width:0}
 .brand p{margin:0;color:var(--muted);font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tabs{display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end}
+.tabs button,.tabs .tab-link{font-family:inherit;font-size:.85rem;line-height:1.2}
 .quick-guide{border-bottom:1px solid var(--border);background:var(--panel-alt);padding:.35rem 1.25rem}
 .quick-guide summary{display:flex;align-items:center;justify-content:space-between;gap:.7rem;min-height:1.8rem;cursor:pointer;color:#93c5fd;font-weight:700;list-style-position:inside}
 .guide-title{white-space:nowrap}
@@ -139,7 +140,7 @@ pre{margin:.35rem 0 0;padding:.6rem;border:1px solid var(--border);border-radius
 .accordion[open]>summary{border-bottom:1px solid var(--border)}
 .accordion[open]>summary::after{transform:rotate(90deg)}
 .accordion>summary>*{min-width:0}
-.accordion>summary>span:first-child{overflow-wrap:anywhere}
+.accordion>summary>span:first-child{overflow-wrap:anywhere;flex:1 1 auto}
 .summary-meta{
   color:var(--muted);
   font-size:.74rem;
@@ -262,3 +263,26 @@ button.mini{padding:.14rem .42rem;font-size:.7rem;border-radius:999px}
 .answer-text .cite{color:#93c5fd;font-size:.82rem;font-weight:600;white-space:nowrap}
 .answer-empty{color:var(--muted);font-style:italic}
 .answer-caveat{margin:.55rem 0 0;color:var(--warn);font-size:.84rem;border-top:1px solid var(--border);padding-top:.5rem}
+
+.answer-trace{margin:0.35rem 0 0;font-size:0.85rem}
+.trace-link{color:#6ea8fe;text-decoration:none}
+.trace-link:hover{text-decoration:underline}
+.trace-unavailable{color:#a0a0a0}
+
+/* nav external links styled like tabs */
+.tab-link{text-decoration:none;display:inline-block;border:1px solid var(--border);background:#1e293b;color:var(--text);border-radius:.45rem;padding:.45rem .7rem;cursor:pointer;white-space:nowrap;font-size:inherit}
+.tab-link:hover{border-color:var(--accent)}
+#nav-observability[hidden]{display:none}
+
+/* service documentation table inside the quick guide */
+.service-docs{margin-top:.35rem;border-top:1px solid var(--border);padding-top:.3rem}
+.service-docs summary{cursor:pointer;color:#93c5fd;font-weight:700;min-height:1.6rem}
+.docs-table{border-collapse:collapse;margin:.4rem 0 .5rem;font-size:.84rem}
+.docs-table td{padding:.22rem .9rem .22rem 0;vertical-align:top}
+.docs-table td:first-child{white-space:nowrap}
+.docs-table a{color:#6ea8fe;text-decoration:none}
+.docs-table a:hover{text-decoration:underline}
+.docs-table td:last-child{color:var(--muted)}
+
+/* audit timestamps: fixed-width digits so rows align in a clean column */
+.audit-accordion .summary-meta{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;flex:0 0 auto;min-width:10.5rem;text-align:right}

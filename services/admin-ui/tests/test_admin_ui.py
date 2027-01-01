@@ -10,7 +10,7 @@ from admin_ui.main import create_app
 API_KEY = "test-admin-gateway-key-012345678901234567890123"
 
 
-def make_settings(*, rate_limit=50, max_request_bytes=16384):
+def make_settings(*, rate_limit=50, max_request_bytes=16384, **extra):
     return Settings(
         admin_ui_host="127.0.0.1",
         admin_ui_container_port=8000,
@@ -26,6 +26,7 @@ def make_settings(*, rate_limit=50, max_request_bytes=16384):
         admin_ui_gateway_write_timeout_ms=100,
         admin_ui_gateway_pool_timeout_ms=100,
         admin_ui_ready_timeout_ms=100,
+        **extra,
     )
 
 
@@ -330,3 +331,29 @@ def test_static_assets_include_operator_guidance_and_compact_layout():
     assert "max-height:48vh" in styles.text
     assert "flex:0 0 auto" in styles.text
     assert ".accordion>summary" in styles.text
+
+
+def test_langfuse_status_disabled_when_unconfigured():
+    fake = FakeGatewayClient()
+    with client_with(fake) as client:
+        response = client.get("/api/observability/langfuse")
+    assert response.status_code == 200
+    assert response.json() == {"enabled": False, "available": False}
+
+
+def test_langfuse_status_configured_shape():
+    fake = FakeGatewayClient()
+    with client_with(
+        fake,
+        admin_ui_langfuse_internal_url="http://langfuse-edge:3000",
+        admin_ui_langfuse_external_url="http://10.10.10.227:18083",
+        admin_ui_langfuse_project_id="agent-stack-project",
+    ) as client:
+        response = client.get("/api/observability/langfuse")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["enabled"] is True
+    # no real langfuse server in tests — availability is false but shape is stable
+    assert body["available"] is False
+    assert body["external_url"] == "http://10.10.10.227:18083"
+    assert body["project_id"] == "agent-stack-project"

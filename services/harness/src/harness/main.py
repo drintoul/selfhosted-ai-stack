@@ -71,10 +71,11 @@ def create_app(settings: Settings, checkpointer_factory=open_postgres_checkpoint
         app.state.scraper_adapter = adapters.scraper
         app.state.browser_adapter = adapters.browser
         app.state.vector_adapter = adapters.vector
+        app.state.langfuse_emitter = adapters.langfuse_emitter
         registry = None
         if app.state.postgres_pool is not None:
             await ensure_runs_schema(app.state.postgres_pool)
-            registry = RunRegistry(settings=settings, adapters=adapters, checkpointer=checkpointer_resources.saver, pool=app.state.postgres_pool)
+            registry = RunRegistry(settings=settings, adapters=adapters, checkpointer=checkpointer_resources.saver, pool=app.state.postgres_pool, emitter=adapters.langfuse_emitter)
             app.state.run_registry = registry
             await registry.recover_interrupted()
         warmup_task = asyncio.create_task(warmup_inference_models(adapters.inference))

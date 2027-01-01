@@ -40,7 +40,12 @@ def add_admin_ui_middleware(app: FastAPI, settings: Settings) -> None:
             status_code = response.status_code
             effective = getattr(request.state, "correlation_id", correlation_id)
             response.headers[settings.admin_ui_gateway_correlation_id_header] = effective
-            response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            frame_src = "frame-src 'self'"
+            if settings.admin_ui_langfuse_external_url:
+                frame_src += f" {settings.admin_ui_langfuse_external_url}"
+            response.headers["Content-Security-Policy"] = f"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; {frame_src}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            if request.url.path == "/" or request.url.path.startswith("/static/"):
+                response.headers["Cache-Control"] = "no-cache"
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["Referrer-Policy"] = "no-referrer"
             response.headers["X-Frame-Options"] = "DENY"

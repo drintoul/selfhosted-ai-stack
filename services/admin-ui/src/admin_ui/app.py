@@ -1,6 +1,7 @@
 import uuid
 from urllib.parse import urlencode
 
+import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -92,6 +93,31 @@ async def status(request: Request):
         result["rag"] = {"available": False}
     if not result["gateway"]["available"]:
         result["status"] = "degraded"
+    return result
+
+
+@router.get("/api/observability/langfuse")
+async def langfuse_status(request: Request):
+    rate_limit(request)
+    settings = request.app.state.settings
+    internal = settings.admin_ui_langfuse_internal_url
+    if not internal:
+        return {"enabled": False, "available": False}
+    result = {
+        "enabled": True,
+        "available": False,
+        "external_url": settings.admin_ui_langfuse_external_url,
+        "project_id": settings.admin_ui_langfuse_project_id,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=settings.admin_ui_ready_timeout_ms / 1000) as client:
+            response = await client.get(f"{internal}/api/public/health")
+        if response.status_code == 200:
+            body = response.json()
+            result["available"] = body.get("status") == "OK"
+            result["version"] = body.get("version", "")
+    except (httpx.HTTPError, ValueError):
+        result["available"] = False
     return result
 
 

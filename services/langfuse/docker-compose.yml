@@ -1,0 +1,339 @@
+# Langfuse observability stack: web UI/API, async worker, and bundled datastores.
+# Network placement mirrors the stack's trust zones: datastores and the worker live
+# only on the internal `state` network; langfuse-web additionally joins `ingress` so the
+# harness (via `state`) and the LAN edge proxy (via `ingress`) can reach it. No datastore
+# publishes a host port; the only host publication is the edge TCP proxy on admin_edge.
+services:
+  langfuse-web:
+    image: ${LANGFUSE_WEB_IMAGE:?Set LANGFUSE_WEB_IMAGE in .env}
+    container_name: ${LANGFUSE_WEB_CONTAINER_NAME:?Set LANGFUSE_WEB_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    cpus: ${LANGFUSE_WEB_CPUS:?Set LANGFUSE_WEB_CPUS in .env}
+    mem_limit: ${LANGFUSE_WEB_MEMORY:?Set LANGFUSE_WEB_MEMORY in .env}
+    pids_limit: ${LANGFUSE_PIDS_LIMIT:?Set LANGFUSE_PIDS_LIMIT in .env}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NEXTAUTH_URL: ${NEXTAUTH_URL:?Set NEXTAUTH_URL in .env}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?Set NEXTAUTH_SECRET in .env}
+      DATABASE_URL: postgresql://${LANGFUSE_POSTGRES_USER:?Set LANGFUSE_POSTGRES_USER in .env}:${LANGFUSE_POSTGRES_PASSWORD:?Set LANGFUSE_POSTGRES_PASSWORD in .env}@langfuse-postgres:5432/${LANGFUSE_POSTGRES_DB:?Set LANGFUSE_POSTGRES_DB in .env}
+      SALT: ${LANGFUSE_SALT:?Set LANGFUSE_SALT in .env}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?Set LANGFUSE_ENCRYPTION_KEY in .env}
+      # next.js standalone binds process.env.HOSTNAME; docker defaults it to the
+      # container id, so pin it to 0.0.0.0 or loopback healthchecks cannot connect
+      HOSTNAME: 0.0.0.0
+      # force the v3 read experience while dual-writing: the v4 events tables
+      # lag legacy ingestion by ~15 min, so the v4 read path 404s fresh traces
+      LANGFUSE_MIGRATION_V4_ALLOW_PREVIEW_OPT_IN: "false"
+      LANGFUSE_MIGRATION_V4_WRITE_MODE: dual
+      TELEMETRY_ENABLED: ${LANGFUSE_TELEMETRY_ENABLED:?Set LANGFUSE_TELEMETRY_ENABLED in .env}
+      CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+      CLICKHOUSE_USER: ${LANGFUSE_CLICKHOUSE_USER:?Set LANGFUSE_CLICKHOUSE_USER in .env}
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:?Set LANGFUSE_CLICKHOUSE_PASSWORD in .env}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_HOST: langfuse-redis
+      REDIS_PORT: "6379"
+      REDIS_AUTH: ${LANGFUSE_REDIS_AUTH:?Set LANGFUSE_REDIS_AUTH in .env}
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${LANGFUSE_MINIO_ROOT_USER:?Set LANGFUSE_MINIO_ROOT_USER in .env}
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_ROOT_PASSWORD:?Set LANGFUSE_MINIO_ROOT_PASSWORD in .env}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${LANGFUSE_MINIO_ROOT_USER:?Set LANGFUSE_MINIO_ROOT_USER in .env}
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_ROOT_PASSWORD:?Set LANGFUSE_MINIO_ROOT_PASSWORD in .env}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_INTERNAL_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+      LANGFUSE_INIT_ORG_ID: ${LANGFUSE_INIT_ORG_ID:?Set LANGFUSE_INIT_ORG_ID in .env}
+      LANGFUSE_INIT_ORG_NAME: ${LANGFUSE_INIT_ORG_NAME:?Set LANGFUSE_INIT_ORG_NAME in .env}
+      LANGFUSE_INIT_PROJECT_ID: ${LANGFUSE_INIT_PROJECT_ID:?Set LANGFUSE_INIT_PROJECT_ID in .env}
+      LANGFUSE_INIT_PROJECT_NAME: ${LANGFUSE_INIT_PROJECT_NAME:?Set LANGFUSE_INIT_PROJECT_NAME in .env}
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_INIT_PROJECT_PUBLIC_KEY:?Set LANGFUSE_INIT_PROJECT_PUBLIC_KEY in .env}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_INIT_PROJECT_SECRET_KEY:?Set LANGFUSE_INIT_PROJECT_SECRET_KEY in .env}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:?Set LANGFUSE_INIT_USER_EMAIL in .env}
+      LANGFUSE_INIT_USER_NAME: ${LANGFUSE_INIT_USER_NAME:?Set LANGFUSE_INIT_USER_NAME in .env}
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:?Set LANGFUSE_INIT_USER_PASSWORD in .env}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/api/public/health || exit 1"
+      interval: ${LANGFUSE_HEALTHCHECK_INTERVAL:?Set LANGFUSE_HEALTHCHECK_INTERVAL in .env}
+      timeout: ${LANGFUSE_HEALTHCHECK_TIMEOUT:?Set LANGFUSE_HEALTHCHECK_TIMEOUT in .env}
+      retries: ${LANGFUSE_HEALTHCHECK_RETRIES:?Set LANGFUSE_HEALTHCHECK_RETRIES in .env}
+      start_period: ${LANGFUSE_WEB_HEALTHCHECK_START_PERIOD:?Set LANGFUSE_WEB_HEALTHCHECK_START_PERIOD in .env}
+    networks:
+      state:
+        aliases:
+          - ${LANGFUSE_WEB_NETWORK_ALIAS:?Set LANGFUSE_WEB_NETWORK_ALIAS in .env}
+      ingress: {}
+    depends_on:
+      langfuse-postgres:
+        condition: service_healthy
+      langfuse-clickhouse:
+        condition: service_healthy
+      langfuse-redis:
+        condition: service_started
+      langfuse-minio:
+        condition: service_started
+
+  langfuse-worker:
+    image: ${LANGFUSE_WORKER_IMAGE:?Set LANGFUSE_WORKER_IMAGE in .env}
+    container_name: ${LANGFUSE_WORKER_CONTAINER_NAME:?Set LANGFUSE_WORKER_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    cpus: ${LANGFUSE_WORKER_CPUS:?Set LANGFUSE_WORKER_CPUS in .env}
+    mem_limit: ${LANGFUSE_WORKER_MEMORY:?Set LANGFUSE_WORKER_MEMORY in .env}
+    pids_limit: ${LANGFUSE_PIDS_LIMIT:?Set LANGFUSE_PIDS_LIMIT in .env}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NEXTAUTH_URL: ${NEXTAUTH_URL:?Set NEXTAUTH_URL in .env}
+      DATABASE_URL: postgresql://${LANGFUSE_POSTGRES_USER:?Set LANGFUSE_POSTGRES_USER in .env}:${LANGFUSE_POSTGRES_PASSWORD:?Set LANGFUSE_POSTGRES_PASSWORD in .env}@langfuse-postgres:5432/${LANGFUSE_POSTGRES_DB:?Set LANGFUSE_POSTGRES_DB in .env}
+      SALT: ${LANGFUSE_SALT:?Set LANGFUSE_SALT in .env}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?Set LANGFUSE_ENCRYPTION_KEY in .env}
+      LANGFUSE_MIGRATION_V4_WRITE_MODE: dual
+      TELEMETRY_ENABLED: ${LANGFUSE_TELEMETRY_ENABLED:?Set LANGFUSE_TELEMETRY_ENABLED in .env}
+      CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+      CLICKHOUSE_USER: ${LANGFUSE_CLICKHOUSE_USER:?Set LANGFUSE_CLICKHOUSE_USER in .env}
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:?Set LANGFUSE_CLICKHOUSE_PASSWORD in .env}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_HOST: langfuse-redis
+      REDIS_PORT: "6379"
+      REDIS_AUTH: ${LANGFUSE_REDIS_AUTH:?Set LANGFUSE_REDIS_AUTH in .env}
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${LANGFUSE_MINIO_ROOT_USER:?Set LANGFUSE_MINIO_ROOT_USER in .env}
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_ROOT_PASSWORD:?Set LANGFUSE_MINIO_ROOT_PASSWORD in .env}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${LANGFUSE_MINIO_ROOT_USER:?Set LANGFUSE_MINIO_ROOT_USER in .env}
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_ROOT_PASSWORD:?Set LANGFUSE_MINIO_ROOT_PASSWORD in .env}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+    networks:
+      state:
+        aliases:
+          - ${LANGFUSE_WORKER_NETWORK_ALIAS:?Set LANGFUSE_WORKER_NETWORK_ALIAS in .env}
+    depends_on:
+      langfuse-postgres:
+        condition: service_healthy
+      langfuse-clickhouse:
+        condition: service_healthy
+      langfuse-redis:
+        condition: service_started
+      langfuse-minio:
+        condition: service_started
+
+  langfuse-clickhouse:
+    image: ${LANGFUSE_CLICKHOUSE_IMAGE:?Set LANGFUSE_CLICKHOUSE_IMAGE in .env}
+    container_name: ${LANGFUSE_CLICKHOUSE_CONTAINER_NAME:?Set LANGFUSE_CLICKHOUSE_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    user: "101:101"
+    cpus: ${LANGFUSE_CLICKHOUSE_CPUS:?Set LANGFUSE_CLICKHOUSE_CPUS in .env}
+    mem_limit: ${LANGFUSE_CLICKHOUSE_MEMORY:?Set LANGFUSE_CLICKHOUSE_MEMORY in .env}
+    pids_limit: ${LANGFUSE_CLICKHOUSE_PIDS_LIMIT:?Set LANGFUSE_CLICKHOUSE_PIDS_LIMIT in .env}
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: ${LANGFUSE_CLICKHOUSE_USER:?Set LANGFUSE_CLICKHOUSE_USER in .env}
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:?Set LANGFUSE_CLICKHOUSE_PASSWORD in .env}
+    volumes:
+      - type: volume
+        source: langfuse-clickhouse-data
+        target: /var/lib/clickhouse
+      - type: volume
+        source: langfuse-clickhouse-logs
+        target: /var/log/clickhouse-server
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: ${LANGFUSE_HEALTHCHECK_INTERVAL:?Set LANGFUSE_HEALTHCHECK_INTERVAL in .env}
+      timeout: ${LANGFUSE_HEALTHCHECK_TIMEOUT:?Set LANGFUSE_HEALTHCHECK_TIMEOUT in .env}
+      retries: ${LANGFUSE_HEALTHCHECK_RETRIES:?Set LANGFUSE_HEALTHCHECK_RETRIES in .env}
+      start_period: ${LANGFUSE_HEALTHCHECK_START_PERIOD:?Set LANGFUSE_HEALTHCHECK_START_PERIOD in .env}
+    networks:
+      state:
+        aliases:
+          - ${LANGFUSE_CLICKHOUSE_NETWORK_ALIAS:?Set LANGFUSE_CLICKHOUSE_NETWORK_ALIAS in .env}
+
+  langfuse-redis:
+    image: ${LANGFUSE_REDIS_IMAGE:?Set LANGFUSE_REDIS_IMAGE in .env}
+    container_name: ${LANGFUSE_REDIS_CONTAINER_NAME:?Set LANGFUSE_REDIS_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    # run as the redis user from the start: the image entrypoint otherwise
+    # privilege-drops via setpriv, which cap_drop ALL forbids
+    user: "999:999"
+    cpus: ${LANGFUSE_REDIS_CPUS:?Set LANGFUSE_REDIS_CPUS in .env}
+    mem_limit: ${LANGFUSE_REDIS_MEMORY:?Set LANGFUSE_REDIS_MEMORY in .env}
+    pids_limit: ${LANGFUSE_PIDS_LIMIT:?Set LANGFUSE_PIDS_LIMIT in .env}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - redis-server
+      - --requirepass
+      - ${LANGFUSE_REDIS_AUTH:?Set LANGFUSE_REDIS_AUTH in .env}
+      - --maxmemory-policy
+      - noeviction
+    environment:
+      REDIS_CLI_AUTH: ${LANGFUSE_REDIS_AUTH:?Set LANGFUSE_REDIS_AUTH in .env}
+    volumes:
+      - type: volume
+        source: langfuse-redis-data
+        target: /data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_CLI_AUTH\" ping | grep PONG"]
+      interval: ${LANGFUSE_HEALTHCHECK_INTERVAL:?Set LANGFUSE_HEALTHCHECK_INTERVAL in .env}
+      timeout: ${LANGFUSE_HEALTHCHECK_TIMEOUT:?Set LANGFUSE_HEALTHCHECK_TIMEOUT in .env}
+      retries: ${LANGFUSE_HEALTHCHECK_RETRIES:?Set LANGFUSE_HEALTHCHECK_RETRIES in .env}
+      start_period: ${LANGFUSE_HEALTHCHECK_START_PERIOD:?Set LANGFUSE_HEALTHCHECK_START_PERIOD in .env}
+    networks:
+      state:
+        aliases:
+          - ${LANGFUSE_REDIS_NETWORK_ALIAS:?Set LANGFUSE_REDIS_NETWORK_ALIAS in .env}
+
+  langfuse-minio:
+    image: ${LANGFUSE_MINIO_IMAGE:?Set LANGFUSE_MINIO_IMAGE in .env}
+    container_name: ${LANGFUSE_MINIO_CONTAINER_NAME:?Set LANGFUSE_MINIO_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    cpus: ${LANGFUSE_MINIO_CPUS:?Set LANGFUSE_MINIO_CPUS in .env}
+    mem_limit: ${LANGFUSE_MINIO_MEMORY:?Set LANGFUSE_MINIO_MEMORY in .env}
+    pids_limit: ${LANGFUSE_PIDS_LIMIT:?Set LANGFUSE_PIDS_LIMIT in .env}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: sh
+    # create the 'langfuse' bucket before starting the service
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: ${LANGFUSE_MINIO_ROOT_USER:?Set LANGFUSE_MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${LANGFUSE_MINIO_ROOT_PASSWORD:?Set LANGFUSE_MINIO_ROOT_PASSWORD in .env}
+    volumes:
+      - type: volume
+        source: langfuse-minio-data
+        target: /data
+    networks:
+      state:
+        aliases:
+          - ${LANGFUSE_MINIO_NETWORK_ALIAS:?Set LANGFUSE_MINIO_NETWORK_ALIAS in .env}
+
+  langfuse-postgres:
+    image: ${LANGFUSE_POSTGRES_IMAGE:?Set LANGFUSE_POSTGRES_IMAGE in .env}
+    container_name: ${LANGFUSE_POSTGRES_CONTAINER_NAME:?Set LANGFUSE_POSTGRES_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    # run as the postgres user from the start: the image entrypoint otherwise
+    # privilege-drops via setuid, which cap_drop ALL forbids
+    user: "999:999"
+    cpus: ${LANGFUSE_POSTGRES_CPUS:?Set LANGFUSE_POSTGRES_CPUS in .env}
+    mem_limit: ${LANGFUSE_POSTGRES_MEMORY:?Set LANGFUSE_POSTGRES_MEMORY in .env}
+    pids_limit: ${LANGFUSE_PIDS_LIMIT:?Set LANGFUSE_PIDS_LIMIT in .env}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_USER: ${LANGFUSE_POSTGRES_USER:?Set LANGFUSE_POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${LANGFUSE_POSTGRES_PASSWORD:?Set LANGFUSE_POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${LANGFUSE_POSTGRES_DB:?Set LANGFUSE_POSTGRES_DB in .env}
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - type: volume
+        source: langfuse-postgres-data
+        target: /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LANGFUSE_POSTGRES_USER:?Set LANGFUSE_POSTGRES_USER in .env} -d ${LANGFUSE_POSTGRES_DB:?Set LANGFUSE_POSTGRES_DB in .env} --timeout=2"]
+      interval: ${LANGFUSE_HEALTHCHECK_INTERVAL:?Set LANGFUSE_HEALTHCHECK_INTERVAL in .env}
+      timeout: ${LANGFUSE_HEALTHCHECK_TIMEOUT:?Set LANGFUSE_HEALTHCHECK_TIMEOUT in .env}
+      retries: ${LANGFUSE_HEALTHCHECK_RETRIES:?Set LANGFUSE_HEALTHCHECK_RETRIES in .env}
+      start_period: ${LANGFUSE_HEALTHCHECK_START_PERIOD:?Set LANGFUSE_HEALTHCHECK_START_PERIOD in .env}
+    networks:
+      state:
+        aliases:
+          - ${LANGFUSE_POSTGRES_NETWORK_ALIAS:?Set LANGFUSE_POSTGRES_NETWORK_ALIAS in .env}
+
+  langfuse-edge:
+    build:
+      context: .
+      dockerfile: Dockerfile.edge
+      args:
+        PYTHON_IMAGE: ${LANGFUSE_EDGE_PYTHON_IMAGE:?Set LANGFUSE_EDGE_PYTHON_IMAGE in .env}
+    image: ${LANGFUSE_EDGE_IMAGE:?Set LANGFUSE_EDGE_IMAGE in .env}
+    container_name: ${LANGFUSE_EDGE_CONTAINER_NAME:?Set LANGFUSE_EDGE_CONTAINER_NAME in .env}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    command: ["python", "-m", "edge"]
+    cpus: ${LANGFUSE_EDGE_CPUS:?Set LANGFUSE_EDGE_CPUS in .env}
+    mem_limit: ${LANGFUSE_EDGE_MEMORY:?Set LANGFUSE_EDGE_MEMORY in .env}
+    pids_limit: 64
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      EDGE_HOST: 0.0.0.0
+      EDGE_CONTAINER_PORT: ${LANGFUSE_EDGE_CONTAINER_PORT:?Set LANGFUSE_EDGE_CONTAINER_PORT in .env}
+      EDGE_TARGET_HOST: ${LANGFUSE_WEB_NETWORK_ALIAS:?Set LANGFUSE_WEB_NETWORK_ALIAS in .env}
+      EDGE_TARGET_PORT: "3000"
+      EDGE_MAX_CONNECTIONS: ${LANGFUSE_EDGE_MAX_CONNECTIONS:?Set LANGFUSE_EDGE_MAX_CONNECTIONS in .env}
+      EDGE_IDLE_TIMEOUT_MS: ${LANGFUSE_EDGE_IDLE_TIMEOUT_MS:?Set LANGFUSE_EDGE_IDLE_TIMEOUT_MS in .env}
+      # admin console origin allowed to embed the UI in an iframe (CSP frame-ancestors)
+      EDGE_FRAME_ANCESTOR: ${LANGFUSE_EDGE_FRAME_ANCESTOR:-}
+    ports:
+      - ${LANGFUSE_PUBLISH_HOST:?Set LANGFUSE_PUBLISH_HOST in .env}:${LANGFUSE_PUBLISH_PORT:?Set LANGFUSE_PUBLISH_PORT in .env}:${LANGFUSE_EDGE_CONTAINER_PORT:?Set LANGFUSE_EDGE_CONTAINER_PORT in .env}/tcp
+    networks:
+      ingress: {}
+      admin_edge:
+        aliases:
+          - ${LANGFUSE_EDGE_NETWORK_ALIAS:?Set LANGFUSE_EDGE_NETWORK_ALIAS in .env}
+    depends_on:
+      langfuse-web:
+        condition: service_started
+
+volumes:
+  langfuse-postgres-data:
+    name: ${LANGFUSE_POSTGRES_VOLUME_NAME:?Set LANGFUSE_POSTGRES_VOLUME_NAME in .env}
+  langfuse-clickhouse-data:
+    name: ${LANGFUSE_CLICKHOUSE_VOLUME_NAME:?Set LANGFUSE_CLICKHOUSE_VOLUME_NAME in .env}
+  langfuse-clickhouse-logs:
+    name: ${LANGFUSE_CLICKHOUSE_LOGS_VOLUME_NAME:?Set LANGFUSE_CLICKHOUSE_LOGS_VOLUME_NAME in .env}
+  langfuse-redis-data:
+    name: ${LANGFUSE_REDIS_VOLUME_NAME:?Set LANGFUSE_REDIS_VOLUME_NAME in .env}
+  langfuse-minio-data:
+    name: ${LANGFUSE_MINIO_VOLUME_NAME:?Set LANGFUSE_MINIO_VOLUME_NAME in .env}
+
+networks:
+  state:
+    external: true
+    name: ${NETWORK_STATE:?Set NETWORK_STATE in .env}
+  ingress:
+    external: true
+    name: ${NETWORK_INGRESS:?Set NETWORK_INGRESS in .env}
+  admin_edge:
+    external: true
+    name: ${NETWORK_ADMIN_EDGE:?Set NETWORK_ADMIN_EDGE in .env}

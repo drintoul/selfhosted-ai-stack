@@ -8,6 +8,7 @@ from harness.adapters.playwright import PlaywrightBrowserAdapter
 from harness.adapters.qdrant import QdrantVectorAdapter
 from harness.adapters.searxng import SearxngSearchAdapter
 from harness.config import Settings
+from harness.observability.langfuse import build_emitter
 from harness.contracts.v1.inference import ModelRole
 
 
@@ -18,6 +19,7 @@ class LiveAdapters:
     scraper: FirecrawlScraperAdapter
     browser: PlaywrightBrowserAdapter
     vector: QdrantVectorAdapter
+    langfuse_emitter: object = None
 
     async def aclose(self) -> None:
         await self.inference.aclose()
@@ -34,6 +36,7 @@ def build_live_adapters(settings: Settings) -> LiveAdapters:
         write=settings.inference_write_timeout_ms / 1000,
         pool=settings.inference_pool_timeout_ms / 1000,
     )
+    langfuse_emitter = build_emitter(settings)
     inference_adapter = OllamaInferenceAdapter(
         base_url=settings.inference_base_url,
         role_models={
@@ -47,6 +50,7 @@ def build_live_adapters(settings: Settings) -> LiveAdapters:
         retry_backoff_ms=settings.inference_retry_backoff_ms,
         correlation_id_header=settings.harness_correlation_id_header,
         keep_alive=settings.inference_keep_alive,
+        emitter=langfuse_emitter,
     )
 
     search_timeout = httpx.Timeout(
@@ -118,4 +122,5 @@ def build_live_adapters(settings: Settings) -> LiveAdapters:
         scraper=scraper_adapter,
         browser=browser_adapter,
         vector=vector_adapter,
+        langfuse_emitter=langfuse_emitter,
     )

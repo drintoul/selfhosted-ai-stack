@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     smoke_rag_limit: int
     smoke_rag_score_threshold: float
     smoke_max_loops: int
+    langfuse_base_url: str
+    langfuse_public_key: str
+    langfuse_secret_key: str
+    langfuse_emit_timeout_ms: int
     runs_max_concurrent: int
     runs_default_max_steps: int
     runs_default_wall_clock_ms: int
@@ -402,6 +406,14 @@ class Settings(BaseSettings):
         if not 0.0 <= value <= 1.0:
             raise ValueError("SMOKE_RAG_SCORE_THRESHOLD must be between 0 and 1")
         return value
+
+    @model_validator(mode="after")
+    @classmethod
+    def langfuse_config_all_or_none(cls, values):
+        parts = [bool(values.langfuse_base_url), bool(values.langfuse_public_key), bool(values.langfuse_secret_key)]
+        if any(parts) and not all(parts):
+            raise ValueError("LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY, and LANGFUSE_SECRET_KEY must either all be set or all be empty (empty disables observability)")
+        return values
 
     @field_validator("smoke_max_loops")
     @classmethod

@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     admin_ui_gateway_write_timeout_ms: int
     admin_ui_gateway_pool_timeout_ms: int
     admin_ui_ready_timeout_ms: int
+    admin_ui_langfuse_internal_url: str = ""
+    admin_ui_langfuse_external_url: str = ""
+    admin_ui_langfuse_project_id: str = ""
 
     @field_validator("admin_ui_host")
     @classmethod

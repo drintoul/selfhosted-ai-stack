@@ -21,6 +21,7 @@ from harness.agents.smoke_graph import build_smoke_graph
 from harness.agents.smoke_state import SmokeRunOutput, SmokeRunSubmitRequest
 from harness.config import Settings
 from harness.policy.budgets import ExecutionBudget
+from harness.observability.langfuse import build_emitter
 from harness.smoke import smoke_output_from_state
 
 logger = logging.getLogger(__name__)
@@ -108,9 +109,12 @@ class RunRegistry:
     pool: Any
     tasks: dict[str, asyncio.Task] = field(default_factory=dict)
     semaphore: asyncio.Semaphore | None = None
+    emitter: Any = None
 
     def __post_init__(self) -> None:
         self.semaphore = asyncio.Semaphore(self.settings.runs_max_concurrent)
+        if self.emitter is None:
+            self.emitter = build_emitter(self.settings)
 
     async def insert_run(self, *, run_id: str, payload: SmokeRunSubmitRequest, thread_id: str, options: dict[str, int]) -> None:
         async with self.pool.connection() as connection:
@@ -164,6 +168,13 @@ class RunRegistry:
         """Stream one run to completion, persisting progress and the final result."""
         assert self.semaphore is not None
         async with self.semaphore:
+            if self.emitter.enabled:
+                self.emitter.emit_trace(
+                    trace_id=correlation_id,
+                    name="agent-run",
+                    input_text=query,
+                    metadata={"run_id": run_id, "thread_id": thread_id, "resume": resume},
+                )
             budget = ExecutionBudget(
                 max_steps=options["max_steps"],
                 wall_clock_timeout_ms=options["wall_clock_timeout_ms"],
@@ -210,6 +221,20 @@ class RunRegistry:
             try:
                 result = smoke_output_from_state(final_state, budget, thread_id)
                 await self.finish_run(run_id, status=result.status, result=result, error=None if result.status == "ok" else "run completed with terminal error")
+                if self.emitter.enabled:
+                    self.emitter.emit_trace(
+                        trace_id=correlation_id,
+                        name="agent-run",
+                        output_text=result.synthesis or "",
+                        metadata={
+                            "run_id": run_id,
+                            "status": result.status,
+                            "loop_count": result.loop_count,
+                            "steps_used": result.steps_used,
+                            "source_count": len(result.source_documents or []),
+                            "error_count": len(result.errors or []),
+                        },
+                    )
             except Exception as exc:
                 logger.warning("run result persistence failed", extra={"structured_fields": {"run_id": run_id, "reason": str(exc)[:300]}})
 

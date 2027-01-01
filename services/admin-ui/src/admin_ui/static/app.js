@@ -374,6 +374,40 @@ function renderAnswerText(answer){
   if(inList) html+='</ul>';
   return html||`<p>${cite(answer)}</p>`;
 }
+let langfuseStatus=null;
+function loadLangfuseStatus(){
+  if(langfuseStatus!==null) return;
+  langfuseStatus={enabled:false,available:false};
+  fetch('/api/observability/langfuse').then(r=>r.ok?r.json():null).then(body=>{
+    if(body) langfuseStatus=body;
+    const nav=byId('nav-observability');
+    if(nav&&langfuseStatus.enabled&&langfuseStatus.external_url){
+      nav.href=langfuseStatus.external_url;
+      nav.hidden=false;
+    }
+    updateTraceLink(window._lastCorrelationId||null);
+  }).catch(()=>{});
+}
+function updateTraceLink(correlationId){
+  const el=byId('run-answer-trace');
+  if(!el) return;
+  if(!correlationId||!langfuseStatus||!langfuseStatus.enabled){
+    el.hidden=true;
+    return;
+  }
+  if(!langfuseStatus.available){
+    el.innerHTML='<span class="trace-unavailable">Langfuse observability is unreachable — trace unavailable.</span>';
+    el.hidden=false;
+    return;
+  }
+  const base=(langfuseStatus.external_url||'').replace(/\/+$/,'');
+  const project=langfuseStatus.project_id||'';
+  const url=base&&project?`${base}/project/${encodeURIComponent(project)}/traces/${encodeURIComponent(correlationId)}`:base;
+  if(!url){el.hidden=true;return}
+  el.innerHTML=`<a class="trace-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">View trace in Langfuse &#8599;</a>`;
+  el.hidden=false;
+}
+
 function renderAnswerCard(result,envelope,status){
   const card=byId('run-answer-card');
   const {answer}=parseSynthesis(result.synthesis||'');
@@ -401,6 +435,9 @@ function renderAnswerCard(result,envelope,status){
     caveat.hidden=true;
   }
   card.hidden=false;
+  const correlationId=result.correlation_id||envelope.correlation_id||null;
+  window._lastCorrelationId=correlationId;
+  updateTraceLink(correlationId);
 }
 function renderStepTrace(trace){
   const steps=(trace||[]).map((step,index)=>`<li><div class="step-top"><b>#${index+1} ${escapeHtml(step.node||'step')}</b><span>${escapeHtml(step.status||'')}</span></div><p>${escapeHtml(step.detail||'')}</p></li>`).join('');
@@ -763,3 +800,5 @@ $('#checkpoint-form').addEventListener('submit',async event=>{
   byId('checkpoint-badges').innerHTML=''; byId('checkpoint-summary').innerHTML=cards([['status','loading']]);
   try{renderCheckpoint(await api(`/api/checkpoints/${encodeURIComponent(event.target.thread_id.value.trim())}`))}catch(error){renderCheckpointFailure(error)}
 });
+
+document.addEventListener('DOMContentLoaded',()=>{loadLangfuseStatus()});

@@ -17,6 +17,7 @@
     <button class="tab active" data-tab="run" type="button">Run &amp; Trace</button>
     <button class="tab" data-tab="rag" type="button">RAG Explorer</button>
     <button class="tab" data-tab="status" type="button">Health &amp; State</button>
+    <a id="nav-observability" class="tab tab-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Observability &#8599;</a>
   </nav>
 </header>
 <details class="quick-guide">
@@ -29,6 +30,19 @@
     <p>The RAG workspace ingests one text or URL source into Qdrant, then searches matching chunks with similarity scores.</p>
     <p>The health workspace checks readiness, checkpoint counts, and recent audit events. Use the same <code>thread_id</code> to group checkpointed runs; use a unique <code>correlation_id</code> to trace one request across responses, logs, and audit events.</p>
   </div>
+  <details class="service-docs">
+    <summary><span class="guide-title">Service documentation</span></summary>
+    <table class="docs-table">
+      <tr><td><a href="https://langfuse.com/docs" target="_blank" rel="noopener noreferrer">Langfuse</a></td><td>tracing concepts, ingestion API, OTLP migration path</td></tr>
+      <tr><td><a href="https://langfuse.com/self-hosting" target="_blank" rel="noopener noreferrer">Langfuse self-hosting</a></td><td>deployment configuration reference for services/langfuse</td></tr>
+      <tr><td><a href="https://docs.searxng.org" target="_blank" rel="noopener noreferrer">SearXNG</a></td><td>engine configuration, settings.yml syntax, engine quirks</td></tr>
+      <tr><td><a href="https://github.com/ollama/ollama/tree/main/docs" target="_blank" rel="noopener noreferrer">Ollama</a></td><td>model library, API parameters, context length tuning</td></tr>
+      <tr><td><a href="https://docs.firecrawl.dev" target="_blank" rel="noopener noreferrer">Firecrawl</a></td><td>scrape/crawl endpoint options used by the extraction adapters</td></tr>
+      <tr><td><a href="https://qdrant.tech/documentation" target="_blank" rel="noopener noreferrer">Qdrant</a></td><td>collection configuration, vector query syntax</td></tr>
+      <tr><td><a href="https://playwright.dev/docs/intro" target="_blank" rel="noopener noreferrer">Playwright</a></td><td>rendering service behavior for JS-heavy pages</td></tr>
+      <tr><td><a href="https://langchain-ai.github.io/langgraph/" target="_blank" rel="noopener noreferrer">LangGraph</a></td><td>graph/node architecture behind the harness agents</td></tr>
+    </table>
+  </details>
 </details>
 <main class="shell">
   <section id="run" class="panel active">
@@ -53,6 +67,7 @@
           </div>
           <div id="run-answer-text" class="answer-text"></div>
           <p id="run-answer-caveat" class="answer-caveat" hidden></p>
+          <p id="run-answer-trace" class="answer-trace" hidden></p>
         </section>
         <div id="run-graph" class="workflow-graph" hidden aria-label="Workflow path"></div>
         <details id="run-research-accordion" class="accordion result-accordion" data-empty-hide hidden>

@@ -36,6 +36,7 @@ services/playwright/   Internal Playwright page-rendering service
 services/postgres/     Internal PostgreSQL checkpoint/state database
 services/qdrant/       Internal non-root Qdrant vector database
 services/admin-ui/     LAN admin console and server-side gateway BFF
+services/langfuse/     Optional self-hosted Langfuse v4 observability stack
 ```
 
 ## Architecture
@@ -377,6 +378,8 @@ The server exposes five tools: `run_agent_smoke`, `run_agent_submit`, `run_agent
 
 ## LAN admin UI
 
+The run detail view also surfaces an observability line: when Langfuse is configured, each finished run links directly to its trace in the Langfuse UI (trace id = correlation id), and `/api/observability/langfuse` reports stack reachability and version.
+
 ```bash
 cd services/admin-ui
 cp .env.example .env
@@ -517,6 +520,19 @@ docker exec agent-harness python -m harness.smoke \
 ```
 
 The command prints structured JSON containing the terminal status, correlation ID, checkpoint thread ID, planner status, bounded research queries, compatibility `selected_url`/`source_adapter` fields, up to three `selected_urls` and `source_documents`, synthesis, errors, step trace, and extracted-content metadata. Each source document reports its index, URL, title, research query, extraction adapter, and retained character count. Omitting `--thread-id` generates a fresh UUID thread; supplying the same thread ID intentionally continues that checkpointed thread. It exits nonzero when the graph reaches the explicit terminal error state. Router and synthesizer models are selected only through `INFERENCE_ROUTER_MODEL` and `INFERENCE_SYNTHESIZER_MODEL`; the graph contains no hardcoded model names. Because one run invokes both roles, the two aliases must refer to models that can remain co-resident in the Ollama runtime. This deployment intentionally aliases both roles to `qwen3:30b-a3b-instruct-2507-q4_K_M` (a mixture-of-experts model with roughly 3B active parameters, chosen because its per-token speed approaches a small dense model while its evidence evaluation and legal/factual reasoning measurably outperform `qwen3:14b` in side-by-side eval runs; see `eval-results/`). The Ollama service sets `OLLAMA_CONTEXT_LENGTH` (12288 in the example environment) so the large-context model does not allocate its full training-context KV cache; both the chat model and the embeddings model must fit in VRAM simultaneously when pinned. Use a smaller distinct router only when the local GPU/memory layout can keep it loaded alongside the synthesizer without model swapping.
+
+## Langfuse observability
+
+`services/langfuse/` is an optional self-hosted Langfuse v4.98.0 stack (web, worker, ClickHouse, PostgreSQL, Redis, MinIO, plus a small edge proxy mirroring the admin-ui edge pattern). When enabled, the harness ships one trace per run — keyed by the run's correlation id — with generation observations for every model call (router, synthesizer, embeddings), including token usage.
+
+Key deployment facts:
+
+- v4 is OTLP-native; the classic batch ingestion endpoint stays enabled via `LANGFUSE_MIGRATION_V4_WRITE_MODE=dual` on web and worker until the harness emitter migrates to OTLP natively.
+- Datastore containers run as their target non-root users (`user:` directive) because their image entrypoints privilege-drop via setuid/setpriv, which `cap_drop: ALL` forbids. ClickHouse needs `LANGFUSE_CLICKHOUSE_PIDS_LIMIT=2048` — lower values crash it at boot with thread-pool exhaustion.
+- MinIO's Docker Hub repository is defunct; the deployment uses `cgr.dev/chainguard/minio` pinned by digest.
+- The org, project, user, and API keys are auto-provisioned at first boot through `LANGFUSE_INIT_*` variables in `services/langfuse/.env`. The project keys are copied into `services/harness/.env` (`LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY`); `NEXTAUTH_URL` must match the browser-facing URL or login cookies break.
+- Emission is fire-and-forget: observability failures are counted and contained, never fail a run. Leaving all three harness `LANGFUSE_*` values empty disables emission entirely.
+- The admin UI run view links each finished run to its Langfuse trace when `ADMIN_UI_LANGFUSE_*` variables are set in `services/admin-ui/.env`; the status endpoint `/api/observability/langfuse` reports reachability through the shared `admin_edge` network.
 
 ## Harness API
 

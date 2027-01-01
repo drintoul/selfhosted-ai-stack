@@ -137,6 +137,9 @@ async def invoke_smoke_graph(payload: SmokeInvokeRequest, request: Request) -> S
     if current_correlation_id() != payload.correlation_id:
         raise HTTPException(status_code=400, detail="correlation ID header and payload must match")
     thread_id = payload.thread_id or str(uuid.uuid4())
+    emitter = getattr(request.app.state, "langfuse_emitter", None)
+    if emitter is not None and emitter.enabled:
+        emitter.emit_trace(trace_id=payload.correlation_id, name="agent-smoke", input_text=payload.query, metadata={"thread_id": thread_id, "sync": True})
     result = await run_smoke(
         query=payload.query,
         correlation_id=payload.correlation_id,
@@ -149,6 +152,13 @@ async def invoke_smoke_graph(payload: SmokeInvokeRequest, request: Request) -> S
         vector_adapter=request.app.state.vector_adapter,
         checkpointer=request.app.state.checkpointer,
     )
+    if emitter is not None and emitter.enabled:
+        emitter.emit_trace(
+            trace_id=payload.correlation_id,
+            name="agent-smoke",
+            output_text=result.synthesis or "",
+            metadata={"status": result.status, "steps_used": result.steps_used, "loop_count": result.loop_count, "sync": True},
+        )
     await record_audit_event(
         request,
         event_type="agent_smoke",

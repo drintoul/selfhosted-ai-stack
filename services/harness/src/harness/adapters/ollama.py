@@ -1,6 +1,7 @@
 import asyncio
 import re
 import uuid
+from datetime import datetime, timezone
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
@@ -34,6 +35,7 @@ class OllamaInferenceAdapter(InferenceAdapter):
         correlation_id_header: str,
         keep_alive: str,
         client: httpx.AsyncClient | None = None,
+        emitter=None,
     ) -> None:
         self._validate_base_url(base_url)
         expected_roles = {ModelRole.ROUTER, ModelRole.SYNTHESIZER, ModelRole.EMBEDDINGS}
@@ -58,6 +60,7 @@ class OllamaInferenceAdapter(InferenceAdapter):
         self.keep_alive = keep_alive
         self._client = client or httpx.AsyncClient(base_url=base_url, timeout=timeout)
         self._owns_client = client is None
+        self._emitter = emitter
 
     @staticmethod
     def _validate_base_url(base_url: str) -> None:
@@ -142,6 +145,7 @@ class OllamaInferenceAdapter(InferenceAdapter):
     async def generate(self, request: InferenceRequest) -> InferenceResponse:
         correlation_id = self._effective_correlation_id(request.correlation_id)
         configured_model = self.role_models[request.role]
+        started_at = datetime.now(timezone.utc)
         payload = {
             "model": configured_model,
             "messages": [{"role": message.role, "content": message.content} for message in request.messages],
@@ -159,7 +163,7 @@ class OllamaInferenceAdapter(InferenceAdapter):
             raise OllamaInferenceError("ollama chat response is missing message.content")
 
         try:
-            return InferenceResponse(
+            response = InferenceResponse(
                 role=request.role,
                 model=self._required_string(data, "model"),
                 content=message["content"],
@@ -170,9 +174,24 @@ class OllamaInferenceAdapter(InferenceAdapter):
             )
         except ValidationError as exc:
             raise OllamaInferenceError("ollama chat response failed contract validation") from exc
+        if self._emitter is not None and self._emitter.enabled:
+            self._emitter.emit_generation(
+                trace_id=correlation_id,
+                name=f"ollama-{request.role.value}",
+                model=response.model,
+                input_messages=[{"role": message.role, "content": message.content} for message in request.messages],
+                output_text=response.content,
+                start_time=started_at,
+                end_time=datetime.now(timezone.utc),
+                prompt_tokens=response.prompt_tokens,
+                completion_tokens=response.completion_tokens,
+                metadata={"temperature": request.temperature, "max_tokens": request.max_tokens},
+            )
+        return response
 
     async def embed(self, request: EmbeddingRequest) -> EmbeddingResponse:
         correlation_id = self._effective_correlation_id(request.correlation_id)
+        started_at = datetime.now(timezone.utc)
         payload = {
             "model": self.role_models[ModelRole.EMBEDDINGS],
             "input": request.inputs,
@@ -185,7 +204,7 @@ class OllamaInferenceAdapter(InferenceAdapter):
             raise OllamaInferenceError("ollama embedding response is missing embeddings")
 
         try:
-            return EmbeddingResponse(
+            response = EmbeddingResponse(
                 model=self._required_string(data, "model"),
                 embeddings=embeddings,
                 load_duration_ms=self._optional_load_duration_ms(data),
@@ -193,3 +212,15 @@ class OllamaInferenceAdapter(InferenceAdapter):
             )
         except ValidationError as exc:
             raise OllamaInferenceError("ollama embedding response failed contract validation") from exc
+        if self._emitter is not None and self._emitter.enabled:
+            self._emitter.emit_generation(
+                trace_id=correlation_id,
+                name="ollama-embeddings",
+                model=response.model,
+                input_messages=f"{len(request.inputs)} input(s): " + "; ".join(str(item)[:200] for item in request.inputs[:3]),
+                output_text=f"{len(response.embeddings)} embedding vector(s) of dimension {len(response.embeddings[0]) if response.embeddings else 0}",
+                start_time=started_at,
+                end_time=datetime.now(timezone.utc),
+                metadata={"input_count": len(request.inputs)},
+            )
+        return response
