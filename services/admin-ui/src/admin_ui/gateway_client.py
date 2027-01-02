@@ -22,6 +22,14 @@ class GatewayClient:
     def _headers(self, correlation_id: str) -> dict[str, str]:
         return {self.correlation_id_header: correlation_id}
 
+    async def send(self, method: str, path: str, payload: dict | None = None, *, correlation_id: str) -> httpx.Response:
+        try:
+            return await self._client.request(method, path, json=payload, headers={self.correlation_id_header: correlation_id})
+        except httpx.TimeoutException as exc:
+            raise GatewayClientTimeout("gateway operation timed out") from exc
+        except httpx.TransportError as exc:
+            raise GatewayClientError("gateway operation transport failure") from exc
+
     async def get(self, path: str, *, correlation_id: str) -> httpx.Response:
         try:
             return await self._client.get(path, headers=self._headers(correlation_id))

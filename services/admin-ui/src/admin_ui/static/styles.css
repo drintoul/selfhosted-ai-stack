@@ -313,3 +313,9 @@ button.mini{padding:.14rem .42rem;font-size:.7rem;border-radius:999px}
 #answer-accordion>summary{background:rgba(14,116,144,.18)}
 .answer-body{border-top:1px solid rgba(14,116,144,.35)}
 .answer-copy-row{display:block;text-align:right;margin-bottom:.2rem}
+.sources-list{display:grid;gap:.45rem;padding:.2rem 0}
+.source-row{display:flex;align-items:flex-start;justify-content:space-between;gap:.6rem;padding:.45rem .55rem;border:1px solid var(--border);border-radius:.5rem;background:var(--input)}
+.source-url{font-size:.82rem;color:#bfdbfe;overflow-wrap:anywhere}
+.source-meta{font-size:.74rem;color:var(--muted);margin-top:.15rem;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.source-error{font-size:.72rem;color:#f87171;margin-top:.15rem}
+.source-actions{display:flex;gap:.3rem;flex-shrink:0}

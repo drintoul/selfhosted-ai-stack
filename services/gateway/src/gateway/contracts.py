@@ -263,3 +263,51 @@ class AuditEventsResponse(ContractModel):
     status: Literal["ok"]
     correlation_id: str = Field(min_length=1, max_length=128)
     events: list[AuditEvent] = Field(max_length=100)
+
+class RagSourceCreate(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    url: str = Field(min_length=12, max_length=2048, pattern=r"^https?://")
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
+    title: str = Field(default="", max_length=256)
+    tags: list[str] = Field(default_factory=list, max_length=16)
+    refresh_interval_hours: int | None = Field(default=None, ge=1, le=8760)
+    correlation_id: str | None = Field(default=None, min_length=8, max_length=128)
+
+
+class RagSource(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    model_config = ConfigDict(extra="allow")
+
+    source_id: str
+    url: str
+    collection: str
+    title: str = ""
+    tags: list = Field(default_factory=list)
+    refresh_interval_hours: int | None = None
+    created_at: str | None = None
+    last_ingested_at: str | None = None
+    last_ingest_status: str | None = None
+    last_ingest_chunks: int | None = None
+    last_error: str | None = None
+
+
+class RagSourceListResponse(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    model_config = ConfigDict(extra="allow")
+
+    sources: list[dict] = Field(max_length=512)
+
+
+class RagSourceUpdate(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    collection: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_-]{0,127}$")
+    title: str | None = Field(default=None, max_length=256)
+    tags: list[str] | None = None
+    refresh_interval_hours: int | None = Field(default=None, ge=1, le=8760)
+    correlation_id: str | None = Field(default=None, min_length=8, max_length=128)
+
+
+class RagSourceDeleteResponse(ContractModel):
+    contract_version: Literal["v1"] = "v1"
+    status: Literal["ok"]
+    deleted: bool

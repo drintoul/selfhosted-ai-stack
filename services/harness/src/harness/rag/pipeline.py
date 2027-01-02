@@ -133,6 +133,7 @@ async def ingest_document(
     browser_adapter: BrowserAdapter,
     vector_adapter: VectorAdapter,
     correlation_id: str,
+    replace_existing_source: bool = False,
 ) -> RagIngestResponse:
     thread_id = payload.thread_id or str(uuid.uuid4())
     source_url = str(payload.source_url) if payload.source_url is not None else None
@@ -176,6 +177,17 @@ async def ingest_document(
         )
     except ChunkingError as exc:
         raise RagPipelineError(str(exc), status_code=422) from exc
+
+    if replace_existing_source and source_url is not None:
+        # Scheduled refresh: remove this URL's previous chunks before re-upserting.
+        # Runs only after extraction and chunking succeeded, so an upstream outage
+        # or malformed document never blanks existing collection content.
+        try:
+            await vector_adapter.delete_by_metadata(
+                VectorDeleteRequest(selector={"source_url": source_url}, correlation_id=correlation_id, collection=collection)
+            )
+        except AdapterError as exc:
+            raise RagPipelineError("rag stale chunk cleanup failed") from exc
 
     try:
         existing_payloads = await vector_adapter.get_point_payloads(point_ids, correlation_id=correlation_id, collection=collection)

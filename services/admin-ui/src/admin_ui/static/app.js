@@ -860,3 +860,98 @@ document.addEventListener('DOMContentLoaded',()=>{
   const qdrantNav=byId('nav-qdrant');
   if(qdrantNav) qdrantNav.href=`${location.protocol}//${location.hostname}:18084/dashboard`;
 });
+
+async function refreshSources(){
+  const container=byId('sources-list');
+  if(!container) return;
+  try{
+    const data=await api('/api/rag/sources');
+    const sources=data.sources||[];
+    if(!sources.length){container.innerHTML='<p class="empty-state">No sources registered yet.</p>';return}
+    container.innerHTML=sources.map(src=>{
+      const status=src.last_ingest_status?`<span class="badge ${src.last_ingest_status==='ok'?'badge-ok':'badge-bad'}">${escapeHtml(src.last_ingest_status)}${src.last_ingest_chunks!=null?' · '+src.last_ingest_chunks+' chunks':''}</span>`:'<span class="badge">never ingested</span>';
+      const refresh=src.refresh_interval_hours?`every ${src.refresh_interval_hours}h`:'manual';
+      const err=src.last_error?`<div class="source-error">${escapeHtml(src.last_error)}</div>`:'';
+      return `<div class="source-row" data-id="${src.source_id}">
+        <div class="source-main">
+          <div class="source-url" title="${escapeHtml(src.url)}">${escapeHtml(truncateMiddle(src.url,72))}</div>
+          <div class="source-meta">${escapeHtml(src.collection)} · ${refresh}${src.title?' · '+escapeHtml(src.title):''} ${status}</div>
+          ${err}
+        </div>
+        <div class="source-actions">
+          <button type="button" class="ghost mini source-ingest" data-id="${src.source_id}">Ingest</button>
+          <button type="button" class="ghost mini source-edit" data-id="${src.source_id}" data-refresh="${src.refresh_interval_hours??''}" data-title="${escapeHtml(src.title||'')}" data-collection="${escapeHtml(src.collection)}">Edit</button>
+          <button type="button" class="ghost mini source-delete" data-id="${src.source_id}">Delete</button>
+        </div>
+      </div>`;
+    }).join('');
+  }catch(error){
+    container.innerHTML=`<p class="error">${escapeHtml(error.message||String(error))}</p>`;
+  }
+}
+$('#source-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const data=fields(event.target),payload={url:data.url};
+  if(data.collection) payload.collection=data.collection;
+  if(data.title) payload.title=data.title;
+  if(data.refresh_interval_hours) payload.refresh_interval_hours=Number(data.refresh_interval_hours);
+  try{
+    await api('/api/rag/sources',{method:'POST',body:fmt(payload)});
+    event.target.reset();
+    refreshSources();
+  }catch(error){
+    alert('failed to add source: '+(error.message||error));
+  }
+});
+$('#sources-refresh').addEventListener('click',refreshSources);
+byId('sources-list').addEventListener('click',async event=>{
+  const btn=event.target.closest('button');
+  if(!btn) return;
+  const id=btn.dataset.id;
+  if(btn.classList.contains('source-ingest')){
+    btn.disabled=true; btn.textContent='Ingesting…';
+    try{
+      await api(`/api/rag/sources/${id}/ingest`,{method:'POST',body:'{}'});
+    }catch(error){
+      alert('ingest failed: '+(error.message||error));
+    }
+    refreshSources();
+  }else if(btn.classList.contains('source-edit')){
+    const payload={};
+    const hours=prompt('Refresh interval in hours (empty = manual only):', btn.dataset.refresh);
+    if(hours===null) return;
+    payload.refresh_interval_hours=hours.trim()===''?null:Number(hours);
+    const title=prompt('Title:', btn.dataset.title);
+    if(title===null) return;
+    payload.title=title;
+    const collection=prompt('Collection:', btn.dataset.collection);
+    if(collection===null) return;
+    if(collection.trim()) payload.collection=collection.trim();
+    try{
+      await api(`/api/rag/sources/${id}`,{method:'PATCH',body:fmt(payload)});
+    }catch(error){
+      alert('update failed: '+(error.message||error));
+    }
+    refreshSources();
+  }else if(btn.classList.contains('source-delete')){
+    if(!confirm('remove this source from the registry? (vector data is kept)')) return;
+    try{
+      await api(`/api/rag/sources/${id}`,{method:'DELETE'});
+    }catch(error){
+      alert('delete failed: '+(error.message||error));
+    }
+    refreshSources();
+  }
+});
+refreshSources();
+
+async function refreshCollectionList(){
+  try{
+    const data=await api('/api/rag/collections');
+    const list=byId('collection-list');
+    if(list&&(data.collections||[]).length){
+      list.innerHTML=data.collections.map(name=>`<option value="${escapeHtml(name)}">`).join('');
+    }
+  }catch{/* collection list is advisory only */}
+}
+refreshCollectionList();

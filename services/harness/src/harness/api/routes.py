@@ -28,6 +28,7 @@ from harness.contracts.v1.rag import (
 )
 from harness.persistence.audit import query_audit_events, write_audit_event
 from harness.rag.pipeline import RagPipelineError, answer_documents, collection_status, delete_documents, ingest_document, query_documents
+from harness.rag.sources import SourceRegistryError, add_source, delete_source, ingest_source, list_sources, update_source
 from harness.smoke import run_smoke
 
 logger = logging.getLogger(__name__)
@@ -443,3 +444,124 @@ async def checkpoint_audit(thread_id: str, request: Request) -> CheckpointAuditR
         channels=list((channels_row or {}).get("channels") or []),
         correlation_id=current_correlation_id(),
     )
+
+_SAFE_PATH_SOURCE_ID = re.compile(r"^[0-9a-fA-F-]{32,36}$")
+
+
+def _source_error(exc: SourceRegistryError) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail=str(exc))
+
+
+def _require_source_id(source_id: str) -> None:
+    if not _SAFE_PATH_SOURCE_ID.fullmatch(source_id):
+        raise HTTPException(status_code=422, detail="source id format is invalid")
+
+
+async def _ingest_fn_factory(request: Request):
+    settings = request.app.state.settings
+    scraper = request.app.state.scraper_adapter
+    browser = request.app.state.browser_adapter
+    vector = request.app.state.vector_adapter
+
+    async def ingest_fn(payload, collection, url):
+        correlation_id = canonical_correlation_id(None)
+        return await ingest_document(
+            payload,
+            settings=settings,
+            scraper_adapter=scraper,
+            browser_adapter=browser,
+            vector_adapter=vector,
+            correlation_id=correlation_id,
+            replace_existing_source=True,
+        )
+
+    return ingest_fn
+
+
+@router.post("/v1/rag/sources", status_code=201)
+async def create_rag_source(payload: dict, request: Request):
+    pool = request.app.state.postgres_pool
+    if pool is None:
+        raise HTTPException(status_code=503, detail="source registry storage unavailable")
+    try:
+        result = await add_source(
+            pool,
+            url=str(payload.get("url") or ""),
+            collection=str(payload.get("collection") or request.app.state.settings.qdrant_collection),
+            title=str(payload.get("title") or ""),
+            tags=payload.get("tags") if isinstance(payload.get("tags"), list) else [],
+            refresh_interval_hours=payload.get("refresh_interval_hours"),
+        )
+    except SourceRegistryError as exc:
+        raise _source_error(exc) from exc
+    correlation_id = canonical_correlation_id(None)
+    await record_audit_event(request, event_type="rag_source_add", correlation_id=correlation_id, thread_id=None, status="ok", metadata={"url": result["url"][:200], "collection": result["collection"]})
+    return result
+
+
+@router.get("/v1/rag/sources")
+async def list_rag_sources(request: Request):
+    pool = request.app.state.postgres_pool
+    if pool is None:
+        raise HTTPException(status_code=503, detail="source registry storage unavailable")
+    return {"sources": await list_sources(pool)}
+
+
+@router.delete("/v1/rag/sources/{source_id}", status_code=200)
+async def delete_rag_source(source_id: str, request: Request):
+    _require_source_id(source_id)
+    pool = request.app.state.postgres_pool
+    if pool is None:
+        raise HTTPException(status_code=503, detail="source registry storage unavailable")
+    removed = await delete_source(pool, source_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="source not found")
+    return {"status": "ok", "deleted": True}
+
+
+@router.patch("/v1/rag/sources/{source_id}")
+async def update_rag_source(source_id: str, payload: dict, request: Request):
+    _require_source_id(source_id)
+    pool = request.app.state.postgres_pool
+    if pool is None:
+        raise HTTPException(status_code=503, detail="source registry storage unavailable")
+    kwargs = {}
+    if "collection" in payload:
+        kwargs["collection"] = str(payload["collection"])
+    if "title" in payload:
+        kwargs["title"] = str(payload["title"])
+    if "tags" in payload and isinstance(payload["tags"], list):
+        kwargs["tags"] = payload["tags"]
+    if "refresh_interval_hours" in payload:
+        kwargs["refresh_interval_hours"] = payload["refresh_interval_hours"]
+    try:
+        result = await update_source(pool, source_id, **kwargs)
+    except SourceRegistryError as exc:
+        raise _source_error(exc) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="source not found")
+    return result
+
+
+@router.post("/v1/rag/sources/{source_id}/ingest")
+async def ingest_rag_source(source_id: str, request: Request):
+    _require_source_id(source_id)
+    pool = request.app.state.postgres_pool
+    if pool is None:
+        raise HTTPException(status_code=503, detail="source registry storage unavailable")
+    try:
+        result = await ingest_source(pool, source_id, ingest_fn=await _ingest_fn_factory(request))
+    except SourceRegistryError as exc:
+        raise _source_error(exc) from exc
+    correlation_id = canonical_correlation_id(None)
+    await record_audit_event(request, event_type="rag_source_ingest", correlation_id=correlation_id, thread_id=None, status="ok", metadata={"source_id": source_id, "chunks": result.get("last_ingest_chunks")})
+    return result
+
+@router.get("/v1/rag/collections")
+async def list_rag_collections(request: Request):
+    correlation_id = canonical_correlation_id(None)
+    try:
+        names = await request.app.state.vector_adapter.list_collections(correlation_id=correlation_id)
+    except AdapterError as exc:
+        raise rag_http_error(RagPipelineError("rag collection listing failed")) from exc
+    return {"collections": sorted(names)}

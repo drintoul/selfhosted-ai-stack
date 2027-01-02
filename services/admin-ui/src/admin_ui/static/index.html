@@ -53,7 +53,7 @@
         <p class="hint">The operation accordion appears immediately with request context, run status, and elapsed time. The workflow graph updates live while the asynchronous run is polled.</p>
         <label>Query <textarea name="query" required maxlength="512" rows="3" placeholder="Example: Summarize current documentation for Qdrant"></textarea></label>
         <div class="grid two"><label>Thread ID <input name="thread_id" minlength="8" maxlength="128" placeholder="Optional: ops-run-0001"></label><label>Correlation ID <input name="correlation_id" minlength="8" maxlength="128" placeholder="Optional: req-2026-0001"></label></div>
-        <label>Collection <input name="collection" minlength="1" maxlength="128" pattern="[A-Za-z_][A-Za-z0-9_\-]{0,127}" placeholder="Optional: default_collection — retrieval knowledge base for this run"></label>
+        <label>Collection <input name="collection" list="collection-list" minlength="1" maxlength="128" pattern="[A-Za-z_][A-Za-z0-9_\-]{0,127}" placeholder="Optional: default_collection — retrieval knowledge base for this run"></label>
       </form>
       <div class="results-column">
         <details id="run-operation" class="accordion operation-card" data-empty-hide hidden>
@@ -112,6 +112,7 @@
     </div>
   </section>
   <section id="rag" class="panel">
+    <datalist id="collection-list"></datalist>
     <div class="workspace rag-workspace">
       <div class="control-column">
         <form id="ingest-form" class="control-card">
@@ -127,7 +128,7 @@
             <label>Source URL <input name="source_url" type="url" placeholder="https://example.com"></label>
           </div>
           <label>Thread ID <input name="thread_id" minlength="8" maxlength="128" placeholder="Optional: rag-thread-0001"></label>
-          <label>Collection <input name="collection" minlength="1" maxlength="128" pattern="[A-Za-z_][A-Za-z0-9_\-]{0,127}" placeholder="Optional: default_collection"></label>
+          <label>Collection <input name="collection" list="collection-list" minlength="1" maxlength="128" pattern="[A-Za-z_][A-Za-z0-9_\-]{0,127}" placeholder="Optional: default_collection"></label>
           <p class="hint compact-note">SHA-256 content identities deduplicate chunks. Re-ingesting identical text reports <code>deduplicated_count: 1</code> and <code>upserted_count: 0</code> for a one-chunk document.</p>
         </form>
         <form id="search-form" class="control-card">
@@ -135,17 +136,28 @@
           <p class="hint">Higher cosine similarity scores are closer matches. Provenance shows <code>source_url</code>, <code>content_hash</code>, <code>correlation_id</code>, and <code>ingested_at</code>.</p>
           <label>Query <input name="query" required maxlength="512" placeholder="Example: checkpointing"></label>
           <div class="grid two"><label>Limit <input name="limit" type="number" min="1" max="20" value="5" placeholder="5"></label><label>Score threshold <input name="score_threshold" type="number" min="0" max="1" step="0.01" placeholder="0.35"></label></div>
-          <label>Collection <input name="collection" minlength="1" maxlength="128" pattern="[A-Za-z_][A-Za-z0-9_\-]{0,127}" placeholder="Optional: default_collection"></label>
+          <label>Collection <input name="collection" list="collection-list" minlength="1" maxlength="128" pattern="[A-Za-z_][A-Za-z0-9_\-]{0,127}" placeholder="Optional: default_collection"></label>
+        </form>
+        <form id="source-form" class="control-card">
+          <div class="section-heading"><h2>Source registry</h2><button type="submit" class="primary">Add URL</button></div>
+          <p class="hint">Registered URLs feed the vector database. Set a refresh interval for automatic re-ingestion; updated content replaces stale chunks atomically.</p>
+          <label>URL <input name="url" type="url" required maxlength="2048" placeholder="https://vendor.com/policy"></label>
+          <div class="grid two"><label>Collection <input name="collection" list="collection-list" maxlength="128" pattern="[A-Za-z_][A-Za-z0-9_\-]{0,127}" placeholder="policy-documents"></label><label>Refresh hours <input name="refresh_interval_hours" type="number" min="1" max="8760" placeholder="Optional: 168"></label></div>
+          <label>Title <input name="title" maxlength="256" placeholder="Optional: Accor sales conditions"></label>
         </form>
       </div>
       <div class="results-column">
         <section class="output-card collection-card">
-          <div class="output-header"><h2>Collection status</h2><span class="collection-picker"><input id="collection-name" type="text" minlength="1" maxlength="128" pattern="[A-Za-z_][A-Za-z0-9_\-]{0,127}" placeholder="default_collection" aria-label="Collection name"><button id="collection-refresh" type="button" class="ghost">Refresh</button></span></div>
+          <div class="output-header"><h2>Collection status</h2><span class="collection-picker"><input id="collection-name" type="text" list="collection-list" minlength="1" maxlength="128" pattern="[A-Za-z_][A-Za-z0-9_\-]{0,127}" placeholder="default_collection" aria-label="Collection name"><button id="collection-refresh" type="button" class="ghost">Refresh</button></span></div>
           <div id="collection-pills" class="status-pills"></div>
           <details class="accordion nested-accordion">
             <summary><span>Raw collection JSON</span></summary>
             <pre id="collection-status" class="bounded-output output-small"></pre>
           </details>
+        </section>
+        <section class="output-card" id="sources-card">
+          <div class="output-header"><h2>Registered sources</h2><button id="sources-refresh" type="button" class="ghost">Refresh</button></div>
+          <div id="sources-list" class="sources-list"><p class="empty-state">Loading…</p></div>
         </section>
         <details id="ingest-operation" class="accordion operation-card" data-empty-hide hidden>
           <summary><span>Ingest operation</span><span id="ingest-operation-state" class="summary-meta"></span></summary>

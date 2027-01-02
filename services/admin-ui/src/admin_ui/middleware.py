@@ -10,7 +10,7 @@ from admin_ui.config import Settings
 from admin_ui.logging import correlation_id_context
 
 logger = logging.getLogger(__name__)
-_BODY_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+_BODY_METHODS = {"POST", "PUT", "PATCH"}
 
 
 def add_admin_ui_middleware(app: FastAPI, settings: Settings) -> None:

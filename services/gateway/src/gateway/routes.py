@@ -19,6 +19,10 @@ from gateway.contracts import (
     RagAnswerRequest,
     RagAnswerResponse,
     RagQueryRequest,
+    RagSourceCreate,
+    RagSourceDeleteResponse,
+    RagSourceListResponse,
+    RagSourceUpdate,
     RagQueryResponse,
     RagStatusResponse,
     RunRequest,
@@ -245,3 +249,113 @@ async def audit_events(
     raw_params = {"limit": limit, "event_type": event_type, "thread_id": thread_id, "correlation_id": correlation_id}
     query = urlencode({key: value for key, value in raw_params.items() if value is not None})
     return await get_upstream_json(request, f"/v1/audit/events?{query}", correlation, AuditEventsResponse)
+
+_SOURCE_ID_RE = re.compile(r"^[0-9a-fA-F-]{32,36}$")
+
+
+def _check_source_id(source_id: str) -> None:
+    if not _SOURCE_ID_RE.fullmatch(source_id):
+        raise HTTPException(status_code=422, detail="source id format is invalid")
+
+
+@router.post("/v1/rag/sources", status_code=201)
+async def create_rag_source(payload: RagSourceCreate, request: Request):
+    authorize_and_rate_limit(request)
+    upstream_payload, correlation_id = payload_with_correlation(payload, request)
+    upstream_payload.pop("correlation_id", None)
+    client = request.app.state.harness_client
+    try:
+        upstream = await client.post_json("/v1/rag/sources", upstream_payload, correlation_id=correlation_id)
+    except HarnessClientTimeout as exc:
+        raise HTTPException(status_code=504, detail="harness operation timed out") from exc
+    except HarnessClientError as exc:
+        raise HTTPException(status_code=502, detail="harness operation unavailable") from exc
+    if upstream.status_code not in (200, 201):
+        try:
+            detail = upstream.json().get("detail", "harness operation failed")
+        except ValueError:
+            detail = "harness operation failed"
+        raise HTTPException(status_code=upstream.status_code if upstream.status_code in (404, 409, 422) else 502, detail=detail)
+    return upstream.json()
+
+
+@router.get("/v1/rag/sources")
+async def list_rag_sources(request: Request):
+    authorize_and_read_rate_limit(request)
+    correlation_id = str(uuid.uuid4())
+    request.state.correlation_id = correlation_id
+    client = request.app.state.harness_client
+    try:
+        upstream = await client.get_json("/v1/rag/sources", correlation_id=correlation_id)
+    except (HarnessClientTimeout, HarnessClientError) as exc:
+        raise HTTPException(status_code=502, detail="harness operation unavailable") from exc
+    if upstream.status_code != 200:
+        raise HTTPException(status_code=502, detail="harness operation failed")
+    return upstream.json()
+
+
+def _validate_source_id(source_id: str) -> None:
+    if not _SOURCE_ID_RE.fullmatch(source_id):
+        raise HTTPException(status_code=422, detail="source id format is invalid")
+
+
+async def _source_action(request: Request, method: str, path: str, payload: dict | None = None, expected: int = 200):
+    correlation_id = str(uuid.uuid4())
+    request.state.correlation_id = correlation_id
+    client = request.app.state.harness_client
+    try:
+        if method == "DELETE":
+            upstream = await client.delete_json(path, correlation_id=correlation_id)
+        elif method == "PATCH":
+            upstream = await client.patch_json(path, payload or {}, correlation_id=correlation_id)
+        else:
+            upstream = await client.post_json(path, payload or {}, correlation_id=correlation_id)
+    except (HarnessClientTimeout, HarnessClientError) as exc:
+        raise HTTPException(status_code=502, detail="harness operation unavailable") from exc
+    if upstream.status_code != expected:
+        try:
+            detail = upstream.json().get("detail", "harness operation failed")
+        except ValueError:
+            detail = "harness operation failed"
+        raise HTTPException(status_code=upstream.status_code if upstream.status_code in (404, 409, 422) else 502, detail=detail)
+    return upstream.json()
+
+
+@router.delete("/v1/rag/sources/{source_id}")
+async def delete_rag_source(source_id: str, request: Request):
+    authorize_and_rate_limit(request)
+    _validate_source_id(source_id)
+    return await _source_action(request, "DELETE", f"/v1/rag/sources/{source_id}")
+
+
+@router.patch("/v1/rag/sources/{source_id}")
+async def update_rag_source(source_id: str, payload: RagSourceUpdate, request: Request):
+    authorize_and_rate_limit(request)
+    _validate_source_id(source_id)
+    body = payload.model_dump(mode="json", exclude_none=True)
+    body.pop("correlation_id", None)
+    # allow clearing the schedule explicitly
+    if payload.refresh_interval_hours is None and "refresh_interval_hours" in (payload.model_fields_set or set()):
+        body["refresh_interval_hours"] = None
+    return await _source_action(request, "PATCH", f"/v1/rag/sources/{source_id}", body)
+
+
+@router.post("/v1/rag/sources/{source_id}/ingest")
+async def ingest_rag_source(source_id: str, request: Request):
+    authorize_and_rate_limit(request)
+    _validate_source_id(source_id)
+    return await _source_action(request, "POST", f"/v1/rag/sources/{source_id}/ingest", {})
+
+@router.get("/v1/rag/collections")
+async def list_rag_collections(request: Request):
+    authorize_and_read_rate_limit(request)
+    correlation_id = str(uuid.uuid4())
+    request.state.correlation_id = correlation_id
+    client = request.app.state.harness_client
+    try:
+        upstream = await client.get_json("/v1/rag/collections", correlation_id=correlation_id)
+    except (HarnessClientTimeout, HarnessClientError) as exc:
+        raise HTTPException(status_code=502, detail="harness operation unavailable") from exc
+    if upstream.status_code != 200:
+        raise HTTPException(status_code=502, detail="harness operation failed")
+    return upstream.json()

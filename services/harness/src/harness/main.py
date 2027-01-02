@@ -1,4 +1,5 @@
 import asyncio
+import uuid
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -13,6 +14,8 @@ from harness.config import Settings, load_settings
 from harness.contracts.v1.inference import EmbeddingRequest, InferenceMessage, InferenceRequest, ModelRole
 from harness.logging import configure_logging
 from harness.persistence.audit import ensure_audit_schema
+from harness.rag.pipeline import ingest_document
+from harness.rag.sources import SourceRefreshScheduler, ensure_sources_schema
 from harness.persistence.postgres import open_postgres_checkpointer
 from harness.runs import RunRegistry, ensure_runs_schema
 
@@ -73,16 +76,34 @@ def create_app(settings: Settings, checkpointer_factory=open_postgres_checkpoint
         app.state.vector_adapter = adapters.vector
         app.state.langfuse_emitter = adapters.langfuse_emitter
         registry = None
+        scheduler = None
         if app.state.postgres_pool is not None:
+            await ensure_sources_schema(app.state.postgres_pool)
             await ensure_runs_schema(app.state.postgres_pool)
             registry = RunRegistry(settings=settings, adapters=adapters, checkpointer=checkpointer_resources.saver, pool=app.state.postgres_pool, emitter=adapters.langfuse_emitter)
             app.state.run_registry = registry
             await registry.recover_interrupted()
+        if app.state.postgres_pool is not None:
+            async def scheduled_ingest(payload, collection, url):
+                return await ingest_document(
+                    payload,
+                    settings=settings,
+                    scraper_adapter=adapters.scraper,
+                    browser_adapter=adapters.browser,
+                    vector_adapter=adapters.vector,
+                    correlation_id=str(uuid.uuid4()),
+                    replace_existing_source=True,
+                )
+
+            scheduler = SourceRefreshScheduler(app.state.postgres_pool, scheduled_ingest)
+            scheduler.start()
         warmup_task = asyncio.create_task(warmup_inference_models(adapters.inference))
         try:
             yield
         finally:
             warmup_task.cancel()
+            if scheduler is not None:
+                await scheduler.aclose()
             if registry is not None:
                 await registry.aclose()
             try:

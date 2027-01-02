@@ -331,6 +331,14 @@ class QdrantVectorAdapter(VectorAdapter):
         except ValidationError as exc:
             raise QdrantVectorError("qdrant delete response failed contract validation") from exc
 
+    async def list_collections(self, correlation_id: str | None = None) -> list[str]:
+        correlation_id = self._effective_correlation_id(correlation_id)
+        data = await self._request_json("GET", "/collections", correlation_id=correlation_id)
+        result = data.get("result") if data else None
+        if not isinstance(result, dict) or not isinstance(result.get("collections"), list):
+            raise QdrantVectorError("qdrant collections response is malformed")
+        return [str(item.get("name")) for item in result["collections"] if isinstance(item, dict) and item.get("name")]
+
     async def collection_status(self, correlation_id: str | None = None, collection: str | None = None) -> VectorCollectionStatus:
         effective_correlation_id = self._effective_correlation_id(correlation_id)
         collection = self._resolve_collection(collection)
@@ -427,5 +435,8 @@ class QdrantVectorAdapter(VectorAdapter):
             correlation_id=correlation_id,
             payload={"filter": {"must": must}},
             params={"wait": "true"},
+            allow_not_found=True,
         )
+        if data is None:
+            return VectorDeleteResponse(status="completed", collection=collection, correlation_id=correlation_id)
         return self._completed_delete_response(collection, data, correlation_id)

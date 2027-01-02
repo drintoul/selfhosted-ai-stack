@@ -60,6 +60,23 @@ class HarnessClient:
         except httpx.TransportError as exc:
             raise HarnessClientError("harness operation transport failure") from exc
 
+    async def _send_json(self, method: str, path: str, payload: dict | None, *, correlation_id: str) -> httpx.Response:
+        try:
+            kwargs = {"headers": {self.correlation_id_header: correlation_id}}
+            if payload is not None:
+                kwargs["json"] = payload
+            return await self._client.request(method, path, **kwargs)
+        except httpx.TimeoutException as exc:
+            raise HarnessClientTimeout("harness operation timed out") from exc
+        except httpx.TransportError as exc:
+            raise HarnessClientError("harness operation transport failure") from exc
+
+    async def delete_json(self, path: str, *, correlation_id: str) -> httpx.Response:
+        return await self._send_json("DELETE", path, None, correlation_id=correlation_id)
+
+    async def patch_json(self, path: str, payload: dict, *, correlation_id: str) -> httpx.Response:
+        return await self._send_json("PATCH", path, payload, correlation_id=correlation_id)
+
     async def get_json(self, path: str, *, correlation_id: str) -> httpx.Response:
         try:
             return await self._client.get(path, headers={self.correlation_id_header: correlation_id})

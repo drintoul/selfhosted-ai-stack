@@ -1,10 +1,11 @@
 import asyncio
+import uuid
 
 from harness.adapters.vector import VectorAdapter
 from harness.contracts.v1.rag import RagDeleteRequest, RagIngestRequest, RagQueryRequest
 from harness.contracts.v1.scraper import ScrapeResponse
 from harness.contracts.v1.vector import VectorCollectionStatus, VectorDeleteResponse, VectorSearchHit, VectorSearchResponse, VectorUpsertResponse
-from harness.rag.pipeline import collection_status, delete_documents, ingest_document, query_documents
+from harness.rag.pipeline import RagPipelineError, collection_status, delete_documents, ingest_document, query_documents
 from test_api_smoke import make_settings
 from test_smoke_graph import RecordingBrowserAdapter, RecordingScraperAdapter
 
@@ -232,3 +233,106 @@ def test_query_delete_and_status_delegate_with_correlation():
     status = asyncio.run(collection_status(vector_adapter=vector, correlation_id=CID))
     assert status.collection == COLLECTION
     assert status.correlation_id == CID
+
+class OrderTrackingVectorAdapter(FakeVectorAdapter):
+    def __init__(self):
+        super().__init__()
+        self.call_order = []
+
+    async def delete_by_metadata(self, request):
+        self.call_order.append(("delete", dict(request.selector), request.collection))
+        return await super().delete_by_metadata(request)
+
+    async def upsert_texts(self, request):
+        self.call_order.append(("upsert", len(request.documents), request.collection))
+        return await super().upsert_texts(request)
+
+
+class FailingDeleteVectorAdapter(FakeVectorAdapter):
+    async def delete_by_metadata(self, request):
+        from harness.adapters.base import AdapterError
+
+        raise AdapterError("qdrant unreachable")
+
+
+def ingest_url_with_replace(vector, *, replace, settings=None, url=URL):
+    settings = settings or make_settings()
+    scraper = MutableScraperAdapter()
+    scraper.content = "Fresh replacement content for the source document."
+    return asyncio.run(
+        ingest_document(
+            RagIngestRequest(source_url=url, thread_id=THREAD, correlation_id=CID),
+            settings=settings,
+            scraper_adapter=scraper,
+            browser_adapter=RecordingBrowserAdapter(),
+            vector_adapter=vector,
+            correlation_id=CID,
+            replace_existing_source=replace,
+        )
+    )
+
+
+def test_replace_existing_source_deletes_stale_chunks_before_upsert():
+    vector = OrderTrackingVectorAdapter()
+    response = ingest_url_with_replace(vector, replace=True)
+
+    delete_calls = [entry for entry in vector.call_order if entry[0] == "delete"]
+    upsert_calls = [entry for entry in vector.call_order if entry[0] == "upsert"]
+    assert delete_calls == [("delete", {"source_url": URL}, COLLECTION)]
+    assert upsert_calls, "upsert must follow the delete"
+    # delete strictly precedes upsert so superseded chunks never coexist with replacements
+    first_delete = vector.call_order.index(delete_calls[0])
+    first_upsert = vector.call_order.index(upsert_calls[0])
+    assert first_delete < first_upsert
+    assert response.status == "ok"
+
+
+def test_replace_existing_source_removes_prior_version_chunks():
+    vector = FakeVectorAdapter()
+    first = ingest_url_with_replace(vector, replace=True)
+    assert vector.points, "first ingest must write chunks"
+
+    # simulate a second-generation document: points keyed to the same url exist
+    # under stale content that the refresh must eliminate before re-upserting
+    stale_marker = str(uuid.uuid4())
+    vector.points[stale_marker] = {"text": "superseded policy text", "source_url": URL, "content_hash": "b" * 64}
+
+    ingest_url_with_replace(vector, replace=True)
+    assert stale_marker not in vector.points
+    assert all(payload.get("source_url") == URL for payload in vector.points.values())
+    assert first.point_ids[0] in vector.points
+
+
+def test_replace_delete_failure_aborts_before_any_mutation():
+    vector = FailingDeleteVectorAdapter()
+    import pytest as _pytest
+
+    with _pytest.raises(RagPipelineError, match="stale chunk cleanup"):
+        ingest_url_with_replace(vector, replace=True)
+    assert vector.upsert_calls == []
+    assert vector.points == {}
+
+
+def test_default_ingest_does_not_delete_by_metadata():
+    vector = OrderTrackingVectorAdapter()
+    ingest_url_with_replace(vector, replace=False)
+    assert [entry for entry in vector.call_order if entry[0] == "delete"] == []
+
+
+def test_replace_existing_source_ignored_for_text_ingest():
+    vector = OrderTrackingVectorAdapter()
+    settings = make_settings()
+    asyncio.run(
+        ingest_document(
+            RagIngestRequest(text="plain text document", thread_id=THREAD, correlation_id=CID),
+            settings=settings,
+            scraper_adapter=RecordingScraperAdapter(),
+            browser_adapter=RecordingBrowserAdapter(),
+            vector_adapter=vector,
+            correlation_id=CID,
+            replace_existing_source=True,
+        )
+    )
+    # no source_url means nothing can be selectively replaced; delete must not fire
+    assert [entry for entry in vector.call_order if entry[0] == "delete"] == []
+

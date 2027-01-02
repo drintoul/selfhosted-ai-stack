@@ -10,7 +10,7 @@ from gateway.config import Settings
 from gateway.logging import correlation_id_context
 
 logger = logging.getLogger(__name__)
-_BODY_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+_BODY_METHODS = {"POST", "PUT", "PATCH"}
 
 
 def add_gateway_middleware(app: FastAPI, settings: Settings) -> None:

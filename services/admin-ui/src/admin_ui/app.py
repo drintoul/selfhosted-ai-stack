@@ -40,8 +40,10 @@ async def upstream_json(
     try:
         if method == "POST":
             response = await client.post(path, payload or {}, correlation_id=correlation_id)
-        else:
+        elif method == "GET":
             response = await client.get(path, correlation_id=correlation_id)
+        else:
+            response = await client.send(method, path, payload, correlation_id=correlation_id)
     except GatewayClientTimeout as exc:
         raise HTTPException(status_code=504, detail="gateway operation timed out") from exc
     except GatewayClientError as exc:
@@ -221,3 +223,56 @@ async def audit_events(
     params = {"limit": limit, "event_type": event_type, "thread_id": thread_id, "correlation_id": correlation_id}
     query = urlencode({key: value for key, value in params.items() if value is not None})
     return await upstream_json(request, "GET", "/v1/audit/events?" + query, None, upstream_correlation_id)
+
+_SOURCE_ID_RE_BFF = re.compile(r"^[0-9a-fA-F-]{32,36}$")
+
+
+def _check_bff_source_id(source_id: str) -> None:
+    if not _SOURCE_ID_RE_BFF.fullmatch(source_id):
+        raise HTTPException(status_code=422, detail="source id format is invalid")
+
+
+@router.post("/api/rag/sources")
+async def create_rag_source(request: Request):
+    rate_limit(request)
+    correlation_id = correlation_for(None, request)
+    body = await request.json()
+    return await upstream_json(request, "POST", "/v1/rag/sources", body, correlation_id)
+
+
+@router.get("/api/rag/sources")
+async def list_rag_sources(request: Request):
+    rate_limit(request)
+    correlation_id = correlation_for(None, request)
+    return await upstream_json(request, "GET", "/v1/rag/sources", None, correlation_id)
+
+
+@router.delete("/api/rag/sources/{source_id}")
+async def delete_rag_source(source_id: str, request: Request):
+    rate_limit(request)
+    _check_bff_source_id(source_id)
+    correlation_id = correlation_for(None, request)
+    return await upstream_json(request, "DELETE", f"/v1/rag/sources/{source_id}", None, correlation_id)
+
+
+@router.patch("/api/rag/sources/{source_id}")
+async def update_rag_source(source_id: str, request: Request):
+    rate_limit(request)
+    _check_bff_source_id(source_id)
+    correlation_id = correlation_for(None, request)
+    body = await request.json()
+    return await upstream_json(request, "PATCH", f"/v1/rag/sources/{source_id}", body, correlation_id)
+
+
+@router.post("/api/rag/sources/{source_id}/ingest")
+async def ingest_rag_source(source_id: str, request: Request):
+    rate_limit(request)
+    _check_bff_source_id(source_id)
+    correlation_id = correlation_for(None, request)
+    return await upstream_json(request, "POST", f"/v1/rag/sources/{source_id}/ingest", {}, correlation_id)
+
+@router.get("/api/rag/collections")
+async def list_rag_collections(request: Request):
+    rate_limit(request)
+    correlation_id = correlation_for(None, request)
+    return await upstream_json(request, "GET", "/v1/rag/collections", None, correlation_id)
